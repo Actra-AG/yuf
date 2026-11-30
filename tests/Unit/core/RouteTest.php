@@ -15,6 +15,7 @@ use actra\yuf\core\LocaleHandler;
 use actra\yuf\core\Route;
 use LogicException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -184,6 +185,60 @@ final class RouteTest extends TestCase
             viewDirectory: $this->viewDirectory,
             language: new Language(code: 'de', locale: 'de_CH.UTF-8'),
             usesRequestLanguage: true,
+        );
+    }
+
+    public function testUnguardedFileTitlesAreOnlyExemptFromTheGuard(): void
+    {
+        $route = new Route(
+            path: '/backend/',
+            viewDirectory: '/app/view/',
+            requiresStrictContext: true,
+            unguardedFileTitles: ['loginShared'],
+        );
+
+        $this->assertFalse($route->requiresStrictContextFor(fileTitle: 'loginShared'));
+        // Compared exactly: another spelling stays guarded
+        $this->assertTrue($route->requiresStrictContextFor(fileTitle: 'loginshared'));
+        $this->assertTrue($route->requiresStrictContextFor(fileTitle: 'index'));
+    }
+
+    public function testRouteWithoutGuardDoesNotRequireTheStrictContext(): void
+    {
+        $route = new Route(path: '/', viewDirectory: '/app/view/');
+
+        $this->assertFalse($route->requiresStrictContextFor(fileTitle: 'index'));
+    }
+
+    /**
+     * @return array<string, array{bool, list<string>, string}>
+     */
+    public static function invalidUnguardedFileTitlesProvider(): array
+    {
+        return [
+            'route not guarded' => [false, ['loginShared'], 'is not guarded'],
+            'empty title' => [true, [''], 'empty unguarded file title'],
+            'duplicate titles' => [true, ['loginShared', 'loginShared'], 'duplicate unguarded file titles'],
+        ];
+    }
+
+    /**
+     * @param list<string> $fileTitles
+     */
+    #[DataProvider('invalidUnguardedFileTitlesProvider')]
+    public function testInvalidUnguardedFileTitlesThrow(
+        bool $requiresStrictContext,
+        array $fileTitles,
+        string $expectedMessage,
+    ): void {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains($expectedMessage);
+
+        new Route(
+            path: '/backend/',
+            viewDirectory: '/app/view/',
+            requiresStrictContext: $requiresStrictContext,
+            unguardedFileTitles: $fileTitles,
         );
     }
 }

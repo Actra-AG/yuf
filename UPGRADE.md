@@ -5,6 +5,15 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v4](docs/upgrade/v4.md), [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md),
 [v0](docs/upgrade/v0.md).
 
+## v9.1.0 (2026-11-30)
+
+- New route option `unguardedFileTitles` (`withHtmlRoute()`, `withFileRoute()`, `withJsonRoute()`, `Route`): pages of
+  a guarded route that a link from another site reaches directly, e.g. `['loginShared']` for the hand-over page of a
+  shared login. Only with `requiresStrictContext`. See
+  [session-and-login.md](docs/session-and-login.md#session-cookie-and-links-from-other-sites).
+
+---
+
 ## v9.0.0 (2026-11-30)
 
 ### ⚠️ `SessionSettings`: `sameSiteMode:` replaces `isSameSiteStrict:`

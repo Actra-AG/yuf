@@ -182,6 +182,8 @@ final readonly class App
      *     the view (see `docs/session-and-login.md`); `null`: see `withStrictContextByDefault()`
      * @param bool $acceptsCrossSitePost Accept form posts from other sites (identity provider, payment provider);
      *     otherwise they are refused before the view (see `Route`)
+     * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches
+     *     directly, e.g. `['loginShared']` (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -197,6 +199,7 @@ final readonly class App
         bool $usesRequestLanguage = false,
         ?bool $requiresStrictContext = null,
         bool $acceptsCrossSitePost = false,
+        array $unguardedFileTitles = [],
     ): App {
         $language = $this->resolveRouteLanguage(languageCode: $languageCode, usesRequestLanguage: $usesRequestLanguage);
         $isDefaultRoute = $usesRequestLanguage
@@ -219,6 +222,7 @@ final readonly class App
                 usesRequestLanguage: $usesRequestLanguage,
                 requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
                 acceptsCrossSitePost: $acceptsCrossSitePost,
+                unguardedFileTitles: $unguardedFileTitles,
             ),
         );
     }
@@ -235,6 +239,8 @@ final readonly class App
      *     the view (see `docs/session-and-login.md`); `null`: see `withStrictContextByDefault()`
      * @param bool $acceptsCrossSitePost Accept form posts from other sites (identity provider, payment provider);
      *     otherwise they are refused before the view (see `Route`)
+     * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches
+     *     directly, e.g. `['loginShared']` (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -249,6 +255,7 @@ final readonly class App
         bool $usesRequestLanguage = false,
         ?bool $requiresStrictContext = null,
         bool $acceptsCrossSitePost = false,
+        array $unguardedFileTitles = [],
     ): App {
         return $this->withRoute(
             route: new Route(
@@ -267,6 +274,7 @@ final readonly class App
                 usesRequestLanguage: $usesRequestLanguage,
                 requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
                 acceptsCrossSitePost: $acceptsCrossSitePost,
+                unguardedFileTitles: $unguardedFileTitles,
             ),
         );
     }
@@ -283,6 +291,8 @@ final readonly class App
      *     the view (see `docs/session-and-login.md`); `null`: see `withStrictContextByDefault()`
      * @param bool $acceptsCrossSitePost Accept form posts from other sites (identity provider, payment provider);
      *     otherwise they are refused before the view (see `Route`)
+     * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches
+     *     directly, e.g. `['loginShared']` (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -296,6 +306,7 @@ final readonly class App
         bool $usesRequestLanguage = false,
         ?bool $requiresStrictContext = null,
         bool $acceptsCrossSitePost = false,
+        array $unguardedFileTitles = [],
     ): App {
         return $this->withRoute(
             route: new Route(
@@ -314,6 +325,7 @@ final readonly class App
                 usesRequestLanguage: $usesRequestLanguage,
                 requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
                 acceptsCrossSitePost: $acceptsCrossSitePost,
+                unguardedFileTitles: $unguardedFileTitles,
             ),
         );
     }

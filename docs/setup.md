@@ -43,6 +43,7 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   guarded route; a link from another site gets a "Continue" page instead of the view. Needs
   `SameSiteModeEnum::LAX_WITH_STRICT_COMPANION`
   ([session-and-login.md](session-and-login.md#session-cookie-and-links-from-other-sites)).
+  `unguardedFileTitles: ['loginShared']` exempts single pages of a guarded route.
 - `acceptsCrossSitePost: true` (all three route methods): the route accepts form posts from other sites (Microsoft
   login, payment provider); others refuse them before the view
   ([session-and-login.md](session-and-login.md#session-cookie-and-links-from-other-sites)).

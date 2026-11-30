@@ -442,7 +442,7 @@ final class Core
         if (!$resolvedRoute->route->acceptsCrossSitePost) {
             $this->assertNoCrossSiteChange(route: $resolvedRoute->route);
         }
-        if ($resolvedRoute->route->requiresStrictContext) {
+        if ($resolvedRoute->route->requiresStrictContextFor(fileTitle: $resolvedRoute->fileTitle)) {
             $this->assertStrictContext(route: $resolvedRoute->route);
         }
         $contentHandler->processRequest(

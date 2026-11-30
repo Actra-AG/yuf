@@ -104,7 +104,9 @@ The session cookie is `Secure`, `HttpOnly` and `SameSite` by `SessionSettings::$
   a link from another site must reach directly (`requiresStrictContext: false`: login, hand-over of a shared login). A
   hybrid project guards its backend routes; links to its frontend forms keep their session without a click. A shared
   login across domains leaves its login and hand-over routes unguarded: the target page of a domain switch needs one
-  click if it is guarded (any link can start the login chain, so the chain does not lift the guard).
+  click if it is guarded (any link can start the login chain, so the chain does not lift the guard). A guarded route
+  that holds such a page (e.g. a backend with its hand-over page) exempts it by file title:
+  `unguardedFileTitles: ['loginShared']` (compared exactly; form posts from other sites are still refused).
 - **What `Lax` allows on unguarded routes:** a page of another site can open them with the session (link,
   `window.open`). They must have no side effects on `GET` (also no session writes). Send
   `Cross-Origin-Opener-Policy: same-origin` on pages with personal data.

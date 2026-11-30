@@ -35,8 +35,12 @@ final readonly class Route
      *     `PATCH`, `DELETE` marked `Sec-Fetch-Site: cross-site`) is refused before the view (401) without touching the
      *     session: it has no session cookie, a new session would replace the one of the browser. Requests of
      *     servers (webhooks) send no `Sec-Fetch-Site` and are not affected
+     * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches directly
+     *     (file title, e.g. `loginShared` for the hand-over page of a shared login); compared exactly. Only with
+     *     `requiresStrictContext`
      *
-     * @throws LogicException for a route with both a fixed language and `usesRequestLanguage`
+     * @throws LogicException for a route with both a fixed language and `usesRequestLanguage`, or invalid
+     *     `unguardedFileTitles` (without `requiresStrictContext`, empty or duplicate titles)
      */
     public function __construct(
         public string $path,
@@ -56,13 +60,54 @@ final readonly class Route
         public bool $usesRequestLanguage = false,
         public bool $requiresStrictContext = false,
         public bool $acceptsCrossSitePost = false,
+        public array $unguardedFileTitles = [],
     ) {
         if ($usesRequestLanguage && $language !== null) {
             throw new LogicException(
                 message: 'The route "' . $path . '" has a fixed language and usesRequestLanguage: set only one.',
             );
         }
+        if ($unguardedFileTitles !== []) {
+            Route::assertValidUnguardedFileTitles(
+                path: $path,
+                requiresStrictContext: $requiresStrictContext,
+                fileTitles: $unguardedFileTitles,
+            );
+        }
         $this->viewDirectory = $viewDirectory . $viewGroup . '/';
+    }
+
+    /**
+     * @param list<string> $fileTitles
+     *
+     * @throws LogicException
+     */
+    private static function assertValidUnguardedFileTitles(
+        string $path,
+        bool $requiresStrictContext,
+        array $fileTitles,
+    ): void {
+        if (!$requiresStrictContext) {
+            throw new LogicException(
+                message: 'The route "' . $path . '" has unguardedFileTitles but is not guarded (requiresStrictContext).',
+            );
+        }
+        if (in_array(needle: '', haystack: $fileTitles, strict: true)) {
+            throw new LogicException(message: 'The route "' . $path . '" has an empty unguarded file title.');
+        }
+        if (count(value: array_unique(array: $fileTitles)) !== count(value: $fileTitles)) {
+            throw new LogicException(message: 'The route "' . $path . '" has duplicate unguarded file titles.');
+        }
+    }
+
+    /**
+     * Whether a request of the page needs the strict context (`requiresStrictContext` without the page in
+     * `unguardedFileTitles`).
+     */
+    public function requiresStrictContextFor(string $fileTitle): bool
+    {
+        return $this->requiresStrictContext
+            && !in_array(needle: $fileTitle, haystack: $this->unguardedFileTitles, strict: true);
     }
 
     /**

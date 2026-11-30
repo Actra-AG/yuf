@@ -375,6 +375,51 @@ final class AppTest extends TestCase
         $this->assertFalse($isRefused);
     }
 
+    /**
+     * The hand-over page of a shared login is reached through redirects from another site.
+     */
+    public function testUnguardedPageOfAGuardedRouteRunsItsView(): void
+    {
+        $app = $this->createAppWithoutStrictContext(uri: '/sample.html')
+            ->withStrictContextByDefault()
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', unguardedFileTitles: ['sample']);
+
+        $httpResponse = $app->prepare();
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $httpResponse->httpStatusCode);
+    }
+
+    public function testOtherPageOfARouteWithAnUnguardedPageIsGuarded(): void
+    {
+        $app = $this->createAppWithoutStrictContext(uri: '/other.html')
+            ->withHtmlRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                requiresStrictContext: true,
+                unguardedFileTitles: ['sample'],
+            );
+
+        $this->expectException(StrictContextRequiredException::class);
+        $app->prepare();
+    }
+
+    public function testUnguardedPageStillRefusesCrossSitePosts(): void
+    {
+        $app = $this->createAppWithoutStrictContext(
+            uri: '/sample.html',
+            method: RequestMethodEnum::POST,
+            headers: ['Sec-Fetch-Site' => 'cross-site'],
+        )->withHtmlRoute(
+            path: '/',
+            viewGroup: 'frontend',
+            requiresStrictContext: true,
+            unguardedFileTitles: ['sample'],
+        );
+
+        $this->expectException(CrossSiteRequestRefusedException::class);
+        $app->prepare();
+    }
+
     public function testStrictContextByDefaultAfterTheRoutesThrows(): void
     {
         $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend');
@@ -387,10 +432,18 @@ final class AppTest extends TestCase
     /**
      * A resumed session in `LAX_WITH_STRICT_COMPANION` mode whose request has not the `Strict` cookie.
      */
-    private function createAppWithoutStrictContext(string $uri): App
-    {
+    /**
+     * @param array<string, string> $headers
+     */
+    private function createAppWithoutStrictContext(
+        string $uri,
+        RequestMethodEnum $method = RequestMethodEnum::GET,
+        array $headers = [],
+    ): App {
         $httpRequest = HttpRequestFactory::create(
+            method: $method,
             uri: $uri,
+            headers: $headers,
             cookies: ['PHPSESSID' => '0123456789abcdef0123456789abcdef'],
         );
 
