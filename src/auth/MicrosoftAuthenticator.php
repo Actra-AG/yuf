@@ -109,7 +109,9 @@ abstract class MicrosoftAuthenticator extends Authenticator
         #[SensitiveParameter]
         string $microsoftIdToken,
     ): bool {
-        $this->assertNoLoginTried();
+        // The session is touched only after the nonce cookie of this browser is checked: a form post of another site
+        // has no session cookie, a session started for it would replace the one of the browser
+        $this->assertNotExecutedYet();
         try {
             $idToken = new MicrosoftIdToken(
                 tenantId: $tenantId,
@@ -125,6 +127,7 @@ abstract class MicrosoftAuthenticator extends Authenticator
 
             return false;
         }
+        $this->assertNotLoggedIn();
         $objectId = $idToken->getObjectId();
 
         return $this->logInIdentifiedUser(

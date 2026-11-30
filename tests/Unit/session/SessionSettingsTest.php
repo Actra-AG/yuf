@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace actra\yuf\tests\Unit\session;
 
+use actra\yuf\session\SameSiteModeEnum;
 use actra\yuf\session\SessionSettings;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -22,7 +23,7 @@ final class SessionSettingsTest extends TestCase
         $this->assertNull($settings->savePath);
         $this->assertSame('', $settings->individualName);
         $this->assertSame(3600, $settings->maxLifeTime);
-        $this->assertTrue($settings->isSameSiteStrict);
+        $this->assertSame(SameSiteModeEnum::STRICT, $settings->sameSiteMode);
         $this->assertSame(1, $settings->gcProbability);
         $this->assertSame(1000, $settings->gcDivisor);
     }

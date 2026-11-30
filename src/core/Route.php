@@ -26,6 +26,15 @@ final readonly class Route
      *     `RequestLanguageProvider` of the application, the session, the browser, the first language) instead of the
      *     fixed `language`: one path for all languages, e.g. in a backend. With `isDefaultForLanguage`, the route is
      *     the target of "/" if no route with a fixed language is a default route
+     * @param bool $requiresStrictContext A guarded route: a read-only request whose session has not its `Strict` cookie
+     *     (`AbstractSessionHandler::isStrictContext()`, a link from another site) does not reach the view; an HTML page
+     *     view gets the "Continue" page (`StrictContextRequiredException`). Needs
+     *     `SameSiteModeEnum::LAX_WITH_STRICT_COMPANION` or `STRICT`
+     * @param bool $acceptsCrossSitePost The route accepts requests from other sites that change data (a form post of an
+     *     identity provider, a payment provider or a form on another site). Otherwise such a request (`POST`, `PUT`,
+     *     `PATCH`, `DELETE` marked `Sec-Fetch-Site: cross-site`) is refused before the view (401) without touching the
+     *     session: it has no session cookie, a new session would replace the one of the browser. Requests of
+     *     servers (webhooks) send no `Sec-Fetch-Site` and are not affected
      *
      * @throws LogicException for a route with both a fixed language and `usesRequestLanguage`
      */
@@ -45,6 +54,8 @@ final readonly class Route
         public ?ViewFactory $viewFactory = null,
         public bool $redirectDefaultFileName = false,
         public bool $usesRequestLanguage = false,
+        public bool $requiresStrictContext = false,
+        public bool $acceptsCrossSitePost = false,
     ) {
         if ($usesRequestLanguage && $language !== null) {
             throw new LogicException(

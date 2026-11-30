@@ -15,12 +15,14 @@ use actra\yuf\auth\SsoNonceCookie;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\session\ArraySessionStorage;
+use actra\yuf\session\NativeSessionStorage;
 use actra\yuf\session\Session;
 use actra\yuf\tests\Double\auth\RecordingSsoNonceCookieWriter;
 use actra\yuf\tests\Double\auth\TestAuthUser;
 use actra\yuf\tests\Double\auth\TestJwtIssuer;
 use actra\yuf\tests\Double\auth\TestMicrosoftAuthenticator;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
+use actra\yuf\tests\Double\session\NonStartingSessionHandler;
 use Override;
 use PHPUnit\Framework\TestCase;
 
@@ -206,6 +208,24 @@ final class MicrosoftAuthenticatorTest extends TestCase
         $this->assertSame(AuthResultEnum::FAILED_SSO_LOGIN, $authenticator->authResult);
         $this->assertSame([], $authenticator->lookups);
         $this->assertStringContainsString('Missing SSO nonce cookie', $this->readLog());
+    }
+
+    /**
+     * The callback accepts form posts from other sites (`acceptsCrossSitePost`): a post without the nonce cookie of this
+     * browser has no session cookie either, a session started for it would replace the one of the browser.
+     */
+    public function testTokenWithoutNonceCookieDoesNotStartTheSession(): void
+    {
+        $sessionHandler = new NonStartingSessionHandler();
+        $this->authSession = new AuthSession(
+            session: new Session(storage: new NativeSessionStorage(sessionHandler: $sessionHandler)),
+        );
+        $authenticator = $this->createAuthenticator(nonceCookie: null);
+
+        $loggedIn = $this->login(authenticator: $authenticator, idToken: $this->createIdToken());
+
+        $this->assertFalse($loggedIn);
+        $this->assertSame(0, $sessionHandler->starts);
     }
 
     public function testTokenWithAnEmptyNonceAndNoCookieFailsTheLogin(): void

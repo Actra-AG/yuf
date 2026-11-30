@@ -35,7 +35,9 @@ use actra\yuf\core\NativeResponseSender;
 use actra\yuf\core\ProtocolEnum;
 use actra\yuf\core\RequestHandler;
 use actra\yuf\core\RequestLanguageProvider;
+use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\core\ResponseSender;
+use actra\yuf\core\Route;
 use actra\yuf\core\RouteCollection;
 use actra\yuf\core\UnsupportedRequestMethodException;
 use actra\yuf\core\ViewContext;
@@ -44,14 +46,17 @@ use actra\yuf\exception\ExceptionHandlerContext;
 use actra\yuf\form\FormContext;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\mailer\AbstractMailer;
+use actra\yuf\security\CrossSiteRequestRefusedException;
 use actra\yuf\security\CspNonce;
 use actra\yuf\security\CspPolicySettings;
 use actra\yuf\security\SessionCsrfTokenSource;
 use actra\yuf\session\AbstractSessionHandler;
 use actra\yuf\session\FileSessionHandler;
 use actra\yuf\session\NativeSessionStorage;
+use actra\yuf\session\SameSiteModeEnum;
 use actra\yuf\session\Session;
 use actra\yuf\session\SessionSettings;
+use actra\yuf\session\StrictContextRequiredException;
 use actra\yuf\template\cache\DirectoryTemplateCache;
 use actra\yuf\template\tag\TemplateTag;
 use actra\yuf\template\tag\TemplateTagCollection;
@@ -60,6 +65,7 @@ use Closure;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use Throwable;
 use UnexpectedValueException;
 
 /**
@@ -324,7 +330,8 @@ final class Core
      *                                        switched off
      *
      * @throws InvalidArgumentException for an invalid template tag name
-     * @throws LogicException if called twice, without a route or for a route without default content type
+     * @throws LogicException if called twice, without a route, for a route without default content type or for a
+     *     guarded route with a session in `SameSiteModeEnum::LAX` mode
      */
     public function prepareHttpResponse(
         ?Logger $logger = null,
@@ -398,6 +405,7 @@ final class Core
         if (!$routeCollection->hasRoutes()) {
             throw new LogicException(message: 'There must be at least one route');
         }
+        $this->assertGuardedRoutesCanBeChecked(routeCollection: $routeCollection);
         $requestHandler = new RequestHandler(
             httpRequest: $this->httpRequest,
             routeCollection: $routeCollection,
@@ -408,7 +416,15 @@ final class Core
             requestLanguageProvider: $requestLanguageProvider,
         );
         $exceptionHandler->setRequestHandler(requestHandler: $requestHandler);
-        $resolvedRoute = $requestHandler->resolveRoute();
+        try {
+            $resolvedRoute = $requestHandler->resolveRoute();
+        } catch (Throwable $throwable) {
+            // E.g. an unknown path: its error page must not start a session either (see assertNoCrossSiteChange())
+            if ($this->isCrossSiteChange()) {
+                $this->refuseSession(reason: 'A request from another site that changes data failed before its route.');
+            }
+            throw $throwable;
+        }
         $localeHandler = new LocaleHandler(
             language: $resolvedRoute->language,
             availableLanguages: $this->availableLanguages,
@@ -423,6 +439,12 @@ final class Core
         }
         $contentHandler = new ContentHandler(contentType: $defaultContentType, cspNonce: $cspNonce);
         $exceptionHandler->setContentHandler(contentHandler: $contentHandler);
+        if (!$resolvedRoute->route->acceptsCrossSitePost) {
+            $this->assertNoCrossSiteChange(route: $resolvedRoute->route);
+        }
+        if ($resolvedRoute->route->requiresStrictContext) {
+            $this->assertStrictContext(route: $resolvedRoute->route);
+        }
         $contentHandler->processRequest(
             resolvedRoute: $resolvedRoute,
             localeHandler: $localeHandler,
@@ -453,6 +475,127 @@ final class Core
         )->create(contentHandler: $contentHandler);
 
         return $this->httpResponse;
+    }
+
+    /**
+     * The guard of a route with `requiresStrictContext`, before its view runs: a read-only request whose session has not
+     * its `Strict` cookie came from another site. A request without session has nothing to protect (the view runs and
+     * e.g. redirects to the login page), a request that changes data is checked by the session itself.
+     *
+     * @throws LogicException if the session cannot tell (`SameSiteModeEnum::LAX`: every request would be refused)
+     * @throws StrictContextRequiredException for a request from another site
+     */
+    /**
+     * A configuration error shows on every request, not only on a request of the guarded route.
+     *
+     * @throws LogicException for a guarded route with a session in `SameSiteModeEnum::LAX` mode
+     */
+    private function assertGuardedRoutesCanBeChecked(RouteCollection $routeCollection): void
+    {
+        if ($this->sessionHandler?->getSameSiteMode() !== SameSiteModeEnum::LAX) {
+            return;
+        }
+        foreach ($routeCollection->routes as $route) {
+            if ($route->requiresStrictContext) {
+                throw new LogicException(
+                    message: 'The route "' . $route->path . '" requires the Strict context, which a session with'
+                    . ' SameSiteModeEnum::LAX cannot tell: use LAX_WITH_STRICT_COMPANION.',
+                );
+            }
+        }
+    }
+
+    /**
+     * A request from another site that changes data never reaches the view of a route without `acceptsCrossSitePost`.
+     * It has no session cookie (browsers send none on a cross-site `POST`), so it must not start a session: its cookie
+     * would replace the one of the browser. The session is refused for the rest of the request (also for the error
+     * page).
+     *
+     * @throws CrossSiteRequestRefusedException
+     * @throws LogicException if the session was started before (e.g. by the `RequestLanguageProvider`)
+     */
+    private function assertNoCrossSiteChange(Route $route): void
+    {
+        if (!$this->isCrossSiteChange()) {
+            return;
+        }
+        $reason = 'The route "' . $route->path . '" does not accept requests from other sites that change data'
+            . ' (acceptsCrossSitePost).';
+        $this->refuseSession(reason: $reason);
+        throw new CrossSiteRequestRefusedException(message: $reason);
+    }
+
+    /**
+     * @throws LogicException if the session was started already: its new cookie is sent anyway
+     */
+    private function refuseSession(string $reason): void
+    {
+        $sessionHandler = $this->sessionHandler;
+        if ($sessionHandler === null) {
+            return;
+        }
+        if ($sessionHandler->isStarted()) {
+            throw new LogicException(
+                message: 'The session was started before the route was checked (e.g. by the RequestLanguageProvider):'
+                . ' a request from another site must not start a session. ' . $reason,
+            );
+        }
+        $sessionHandler->refuseAccess(reason: $reason);
+    }
+
+    /**
+     * A request that changes data and comes from another site: `Sec-Fetch-Site: cross-site` (Fetch Metadata). Browsers
+     * without it: an `Origin` header of another host (or `null`). Requests of servers (webhooks) send neither.
+     */
+    private function isCrossSiteChange(): bool
+    {
+        if ($this->isReadOnlyRequest()) {
+            return false;
+        }
+        $httpRequest = $this->httpRequest;
+        $fetchSite = $httpRequest->getHeader(name: 'Sec-Fetch-Site');
+        if ($fetchSite !== null) {
+            return $fetchSite === 'cross-site';
+        }
+        $origin = $httpRequest->getHeader(name: 'Origin');
+        if ($origin === null) {
+            return false;
+        }
+        // Host and port only: the scheme can differ behind a proxy that terminates TLS
+        $originHost = parse_url(url: $origin, component: PHP_URL_HOST);
+        if (!is_string(value: $originHost)) {
+            return true;
+        }
+        $originPort = parse_url(url: $origin, component: PHP_URL_PORT);
+
+        return strtolower(string: $originHost . (is_int(value: $originPort) ? ':' . $originPort : ''))
+            !== strtolower(string: $httpRequest->getHost());
+    }
+
+    private function isReadOnlyRequest(): bool
+    {
+        return match ($this->httpRequest->getMethod()) {
+            RequestMethodEnum::GET, RequestMethodEnum::HEAD, RequestMethodEnum::OPTIONS => true,
+            RequestMethodEnum::POST,
+            RequestMethodEnum::PUT,
+            RequestMethodEnum::PATCH,
+            RequestMethodEnum::DELETE => false,
+        };
+    }
+
+    private function assertStrictContext(Route $route): void
+    {
+        $sessionHandler = $this->sessionHandler;
+        if ($sessionHandler === null) {
+            return;
+        }
+        if (!$this->isReadOnlyRequest() || !$sessionHandler->isActive() || $sessionHandler->isStrictContext()) {
+            return;
+        }
+        throw new StrictContextRequiredException(
+            message: 'The route "' . $route->path . '" was requested without the Strict cookie of the session (e.g. by'
+            . ' a link from another site).',
+        );
     }
 
     /**

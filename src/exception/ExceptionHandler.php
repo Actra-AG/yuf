@@ -15,12 +15,16 @@ use actra\yuf\core\ContentType;
 use actra\yuf\core\HttpResponse;
 use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\LocaleHandler;
+use actra\yuf\core\LoginRedirect;
 use actra\yuf\core\RequestHandler;
 use actra\yuf\core\RequestMethodEnum;
+use actra\yuf\html\HtmlEncoder;
 use actra\yuf\html\HtmlReplacementCollection;
+use actra\yuf\security\CspPolicySettings;
 use actra\yuf\security\CsrfHiddenFieldRenderer;
 use actra\yuf\security\CsrfTokenSource;
 use actra\yuf\session\Session;
+use actra\yuf\session\StrictContextRequiredException;
 use actra\yuf\template\TemplateEngine;
 use InvalidArgumentException;
 use LogicException;
@@ -41,6 +45,8 @@ use Throwable;
  */
 class ExceptionHandler
 {
+    /** The page of `createContinueResponse()` in the error docs directory */
+    public const string CONTINUE_PAGE_FILE_NAME = 'continue.html';
     // Set by register(): the handler instance is created by the project, before the request dependencies exist
     private ?ExceptionHandlerContext $context = null;
     // Set by Core as soon as the request data exists; an exception before that uses fallback values
@@ -155,6 +161,10 @@ class ExceptionHandler
         if ($loginRedirect !== null) {
             return $loginRedirect;
         }
+        $continueResponse = $this->createContinueResponse(throwable: $throwable);
+        if ($continueResponse !== null) {
+            return $continueResponse;
+        }
         if ($context->isDebug) {
             return $this->createDebugResponse(throwable: $throwable);
         }
@@ -196,6 +206,71 @@ class ExceptionHandler
             relativeOrAbsoluteUri: $loginTarget->createLoginUri(httpRequest: $httpRequest),
             httpRequest: $httpRequest,
         );
+    }
+
+    /**
+     * The "Continue" page of a guarded route requested without the `Strict` cookie of the session
+     * (`StrictContextRequiredException`, e.g. a link from another site): a link to the requested URI (only a local
+     * path, else the start page of the language), whose click comes from the site itself and has the cookie.
+     * `continue.html` of the error docs directory with `continueUri` and the values of the error pages, a minimal page
+     * without it. `null` for everything else: a request that is no GET or HEAD of an HTML page gets the unauthorized
+     * response.
+     */
+    private function createContinueResponse(Throwable $throwable): ?HttpResponse
+    {
+        if (!$throwable instanceof StrictContextRequiredException) {
+            return null;
+        }
+        $context = $this->getContext();
+        $httpRequest = $context->httpRequest;
+        $method = $httpRequest->getMethod();
+        if (
+            ($method !== RequestMethodEnum::GET && $method !== RequestMethodEnum::HEAD)
+            || !$this->getContentType()->isHtml()
+        ) {
+            return null;
+        }
+        $requestUri = $httpRequest->getUri();
+        $continueUri = LoginRedirect::isLocalPath(uri: $requestUri)
+            ? $requestUri
+            : ($this->requestHandler?->getLanguageRoot() ?? '/');
+        if (is_file(filename: $context->errorDocsDirectory . ExceptionHandler::CONTINUE_PAGE_FILE_NAME)) {
+            $this->htmlReplacementCollection->addText(identifier: 'continueUri', text: $continueUri);
+            $httpResponse = $this->createErrorResponse(
+                httpStatusCode: HttpStatusCodeEnum::HTTP_OK,
+                errorMessage: 'Continue',
+                errorCode: HttpStatusCodeEnum::HTTP_OK->value,
+                htmlFileName: ExceptionHandler::CONTINUE_PAGE_FILE_NAME,
+            );
+        } else {
+            $encodedUri = HtmlEncoder::encode(value: $continueUri);
+            // Fixed policy, not the one of the project: the page needs nothing but the link
+            $httpResponse = HttpResponse::createHtmlResponse(
+                httpStatusCode: HttpStatusCodeEnum::HTTP_OK,
+                htmlContent: '<!DOCTYPE html><html><head><meta charset="UTF-8">'
+                    . '<meta name="robots" content="noindex,nofollow"><title>Continue</title></head>'
+                    . '<body><p><a href="' . $encodedUri . '">Continue</a>: ' . $encodedUri . '</p></body></html>',
+                cspPolicySettings: new CspPolicySettings(
+                    defaultSrc: "'none'",
+                    styleSrc: '',
+                    fontSrc: '',
+                    imgSrc: '',
+                    objectSrc: '',
+                    scriptSrc: '',
+                    connectSrc: '',
+                    baseUri: "'none'",
+                    formAction: "'none'",
+                    frameSrc: '',
+                ),
+                nonce: $context->cspNonce->value,
+                httpRequest: $httpRequest,
+            );
+        }
+        // No opener: a page of another site that opened this one in a popup cannot navigate it while the user clicks
+        $httpResponse->setHeader(key: 'Cross-Origin-Opener-Policy', val: 'same-origin');
+        $httpResponse->setHeader(key: 'X-Robots-Tag', val: 'noindex, nofollow');
+
+        return $httpResponse;
     }
 
     private function logAndCreateDefaultResponse(Throwable $throwable): HttpResponse

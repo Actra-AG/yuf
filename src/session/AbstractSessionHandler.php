@@ -11,6 +11,7 @@ namespace actra\yuf\session;
 
 use actra\yuf\clock\Clock;
 use actra\yuf\core\HttpRequest;
+use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\exception\UnauthorizedException;
 use LogicException;
 use Override;
@@ -33,9 +34,15 @@ use UnexpectedValueException;
  * extends it to store the sessions elsewhere than in files (`executePreStartActions()`); `FileSessionHandler` is the
  * standard.
  *
- * The session cookie is `Secure` (so sessions need HTTPS), `HttpOnly` and `SameSite` (`Strict`, or `Lax` with
- * `SessionSettings::$isSameSiteStrict = false`); the session ID is only read from the cookie, never from the request
- * input, and PHP's strict mode rejects IDs this server did not issue (`validateId()`: PHP ignores the strict mode of a
+ * The session cookie is `Secure` (so sessions need HTTPS), `HttpOnly` and `SameSite` (`SessionSettings::$sameSiteMode`:
+ * `Strict` by default, else `Lax`). With `SameSiteModeEnum::LAX_WITH_STRICT_COMPANION`, every new session and every new
+ * ID gets a random `Strict` companion cookie (`__Host-<session name>-strict`, only its hash is stored).
+ * `isStrictContext()` tells whether the request has it, i.e. did not come from another site (`Core` shows the
+ * "Continue" page for guarded routes without it); a resumed session refuses a request that changes data (`POST`,
+ * `PUT`, `PATCH`, `DELETE`) without it, as defence in depth (browsers do not send a `Lax` cookie on such a request
+ * from another site either).
+ *
+ * The session ID is only read from the cookie, never from the request input, and PHP's strict mode rejects IDs this server did not issue (`validateId()`: PHP ignores the strict mode of a
  * handler that cannot tell whether an ID exists, so a handler has to implement `sessionExists()`).
  */
 abstract class AbstractSessionHandler extends SessionHandler implements SessionUpdateTimestampHandlerInterface
@@ -44,6 +51,8 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
     private const string TRUSTED_REMOTE_ADDRESS_INDICATOR = 'trustedRemoteAddress';
     private const string TRUSTED_USER_AGENT_INDICATOR = 'trustedUserAgent';
     private const string LAST_ACTIVITY_INDICATOR = 'lastActivity';
+    private const string STRICT_COMPANION_HASH_INDICATOR = 'strictCompanionHash';
+    private const string STRICT_COMPANION_HASH_ALGORITHM = 'sha256';
     private const int ID_REGENERATION_INTERVAL_IN_SECONDS = 1800;
     /** Characters PHP accepts in a session ID, at most 256 of them. */
     private const string VALID_SESSION_ID_PATTERN = '/^[A-Za-z0-9,-]{1,256}$/D';
@@ -51,6 +60,10 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
     private ?string $id = null;
     private bool $isStarted = false;
     private bool $isClosed = false;
+    /** Why every access to the session is refused in this request (`refuseAccess()`, a request without companion) */
+    private ?string $refusalMessage = null;
+    /** Whether the request has the `Strict` cookie of its session, see `isStrictContext()` */
+    private bool $isStrictContext = true;
     private string $clientRemoteAddress;
     private string $clientUserAgent;
 
@@ -58,6 +71,8 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         private readonly HttpRequest $httpRequest,
         private readonly SessionSettings $sessionSettings,
         private readonly Clock $clock,
+        private readonly StrictCompanionCookieWriter $strictCompanionCookieWriter
+            = new NativeStrictCompanionCookieWriter(),
     ) {
         $this->currentTime = $this->clock->now()->getTimestamp();
         $this->clientRemoteAddress = $httpRequest->getRemoteAddress();
@@ -70,10 +85,14 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
      * happen before the response is sent.
      *
      * @throws LogicException if the session was closed before it was started, or the response was already sent
-     * @throws UnauthorizedException if the session file belongs to another user of the server
+     * @throws UnauthorizedException if the session file belongs to another user of the server, or a request that changes
+     *     data has not the `Strict` companion cookie of the session (`SameSiteModeEnum::LAX_WITH_STRICT_COMPANION`)
      */
     public function ensureStarted(): void
     {
+        if ($this->refusalMessage !== null) {
+            throw new UnauthorizedException(message: $this->refusalMessage);
+        }
         if ($this->isStarted) {
             return;
         }
@@ -88,7 +107,7 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         }
         $sessionSettings = $this->sessionSettings;
         $this->setDefaultConfigurationOptions(sessionSettings: $sessionSettings);
-        $this->setDefaultSecuritySettings(isSameSiteStrict: $sessionSettings->isSameSiteStrict);
+        $this->setDefaultSecuritySettings(sameSiteMode: $sessionSettings->sameSiteMode);
         $this->setSessionName(individualName: $sessionSettings->individualName);
         $this->executePreStartActions();
         // Named parameters are not supported for alternative prototypes: https://github.com/php/php-src/issues/17263
@@ -101,8 +120,11 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
             // Real session lifetime and regeneration after maxLifeTime
             // See: https://stackoverflow.com/a/1270960
             $this->replaceSession();
-        } elseif ($this->isSessionOlderThanRegenerationInterval()) {
-            $this->regenerateId();
+        } else {
+            $this->checkStrictCompanion();
+            if ($this->isSessionOlderThanRegenerationInterval()) {
+                $this->regenerateId();
+            }
         }
 
         $this->setLastAction();
@@ -203,7 +225,7 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         ini_set(option: 'session.gc_probability', value: $sessionSettings->gcProbability);
     }
 
-    private function setDefaultSecuritySettings(bool $isSameSiteStrict): void
+    private function setDefaultSecuritySettings(SameSiteModeEnum $sameSiteMode): void
     {
         // Set security-related configuration options,
         // See https://php.net/manual/en/session.configuration.php
@@ -220,7 +242,7 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
 
         // Prevent cross-domain information leakage
         // See https://www.thinktecture.com/de/identity/samesite/samesite-in-a-nutshell/ for further explanations
-        ini_set(option: 'session.cookie_samesite', value: $isSameSiteStrict ? 'Strict' : 'Lax');
+        ini_set(option: 'session.cookie_samesite', value: $sameSiteMode->getSessionCookieSameSite());
     }
 
     private function setSessionName(string $individualName): void
@@ -344,6 +366,146 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         $this->setSessionCreated();
         $this->setTrustedRemoteAddress();
         $this->setTrustedUserAgent();
+        $this->issueStrictCompanion();
+    }
+
+    private function usesStrictCompanion(): bool
+    {
+        return $this->sessionSettings->sameSiteMode === SameSiteModeEnum::LAX_WITH_STRICT_COMPANION;
+    }
+
+    private function getStrictCompanionCookieName(): string
+    {
+        return '__Host-' . AbstractSessionHandler::readSessionName() . '-strict';
+    }
+
+    public function getSameSiteMode(): SameSiteModeEnum
+    {
+        return $this->sessionSettings->sameSiteMode;
+    }
+
+    /**
+     * Whether the request comes from the site itself: it has the `Strict` cookie of its session. Starts the session.
+     * `STRICT`: a resumed session if the request is not cross-site (`Sec-Fetch-Site`: its cookie may be `Lax` after
+     * `changeCookieSameSiteToLax()`). `LAX`: never for a resumed session (no way to tell). `LAX_WITH_STRICT_COMPANION`:
+     * a resumed session with its companion cookie on a request that is not cross-site. A new session (also a replaced
+     * one) has nothing to protect: `true`.
+     *
+     * @throws LogicException|UnauthorizedException see `ensureStarted()`
+     */
+    public function isStrictContext(): bool
+    {
+        $this->ensureStarted();
+
+        return $this->isStrictContext;
+    }
+
+    /**
+     * Sends a new random companion cookie and stores its hash (new session, new session ID). The cookie lives as long
+     * as the session cookie.
+     */
+    private function issueStrictCompanion(): void
+    {
+        if (!$this->usesStrictCompanion()) {
+            return;
+        }
+        // base64url without padding: valid in a cookie value as it is
+        $value = rtrim(
+            string: strtr(string: base64_encode(string: random_bytes(length: 32)), from: '+/', to: '-_'),
+            characters: '=',
+        );
+        $this->writeHandlerValue(
+            key: AbstractSessionHandler::STRICT_COMPANION_HASH_INDICATOR,
+            value: hash(algo: AbstractSessionHandler::STRICT_COMPANION_HASH_ALGORITHM, data: $value),
+        );
+        $lifetime = session_get_cookie_params()['lifetime'];
+        $this->strictCompanionCookieWriter->set(
+            name: $this->getStrictCompanionCookieName(),
+            value: $value,
+            expires: $lifetime > 0 ? $this->currentTime + $lifetime : 0,
+        );
+    }
+
+    /**
+     * Whether the resumed session has its `Strict` cookie (`isStrictContext()`). Without it, a request that changes data
+     * is refused. A read-only request is accepted (a link from another site has the `Lax` session cookie only); if it
+     * does not come from another site, the companion was lost (deleted, cookie limit of the browser, session from before
+     * the mode was turned on) and a new one is sent, so the user is not locked out of all requests that change data.
+     * Never on a request that changes data, and never on a request from another site (no new cookie on every link).
+     *
+     * @throws UnauthorizedException if a request that changes data has not the companion cookie of the session
+     */
+    private function checkStrictCompanion(): void
+    {
+        // A request the browser marks as cross-site is never strict, whatever cookie it has: after
+        // `changeCookieSameSiteToLax()` (shared login) or a switch from `LAX`, a `STRICT` session has a `Lax` cookie
+        $isCrossSite = $this->isCrossSiteRequest();
+        if (!$this->usesStrictCompanion()) {
+            $this->isStrictContext = !$isCrossSite
+                && $this->sessionSettings->sameSiteMode === SameSiteModeEnum::STRICT;
+
+            return;
+        }
+        $storedHash = $this->readHandlerValue(key: AbstractSessionHandler::STRICT_COMPANION_HASH_INDICATOR);
+        $companion = $this->httpRequest->getCookie(name: $this->getStrictCompanionCookieName());
+        $this->isStrictContext = !$isCrossSite
+            && is_string(value: $storedHash)
+            && $companion !== null
+            && hash_equals(
+                known_string: $storedHash,
+                user_string: hash(algo: AbstractSessionHandler::STRICT_COMPANION_HASH_ALGORITHM, data: $companion),
+            );
+        if ($this->isStrictContext) {
+            return;
+        }
+        if (!$this->isReadOnlyRequest()) {
+            // Unchanged and unlocked: no last activity, no new ID, no cookie; every further access is refused, too
+            session_abort();
+            $_SESSION = [];
+            $this->isStarted = false;
+            $this->refusalMessage = 'The request changes data without the SameSite=Strict companion cookie of the'
+                . ' session (e.g. a form post from another site).';
+            throw new UnauthorizedException(message: $this->refusalMessage);
+        }
+        if (!$isCrossSite) {
+            $this->issueStrictCompanion();
+        }
+    }
+
+    /**
+     * Whether the browser marks the request as coming from another site (Fetch Metadata). Browsers without it send no
+     * header: such a request counts as not cross-site, the `SameSite` attribute of the cookies still applies.
+     */
+    private function isCrossSiteRequest(): bool
+    {
+        return $this->httpRequest->getHeader(name: 'Sec-Fetch-Site') === 'cross-site';
+    }
+
+    private function isReadOnlyRequest(): bool
+    {
+        return match ($this->httpRequest->getMethod()) {
+            RequestMethodEnum::GET, RequestMethodEnum::HEAD, RequestMethodEnum::OPTIONS => true,
+            RequestMethodEnum::POST,
+            RequestMethodEnum::PUT,
+            RequestMethodEnum::PATCH,
+            RequestMethodEnum::DELETE => false,
+        };
+    }
+
+    /**
+     * Refuses every access to the session in this request (`UnauthorizedException`): no session starts and no cookie
+     * is sent, so the session of the browser stays as it is. For a request that must not touch the session, e.g. a
+     * form post from another site, which has no session cookie (`Core`): a new session would replace the one of the
+     * browser.
+     *
+     * @throws LogicException if the session was started already
+     */
+    public function refuseAccess(string $reason): void
+    {
+        if ($this->isStarted) {
+            throw new LogicException(message: 'The session cannot be refused: it was started already.');
+        }
+        $this->refusalMessage = $reason;
     }
 
     private function setSessionCreated(): void
@@ -429,6 +591,7 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         session_regenerate_id(delete_old_session: true);
         $this->id = AbstractSessionHandler::readSessionId();
         $this->setSessionCreated();
+        $this->issueStrictCompanion();
     }
 
     private function setLastAction(): void

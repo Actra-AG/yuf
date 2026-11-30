@@ -13,6 +13,7 @@ use actra\yuf\auth\AuthSession;
 use actra\yuf\clock\FixedClock;
 use actra\yuf\session\FileSessionHandler;
 use actra\yuf\session\NativeSessionStorage;
+use actra\yuf\session\SameSiteModeEnum;
 use actra\yuf\session\Session;
 use actra\yuf\session\SessionSettings;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
@@ -481,18 +482,21 @@ final class AbstractSessionHandlerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{bool, string}>
+     * @return iterable<string, array{SameSiteModeEnum, string}>
      */
     public static function sameSiteProvider(): iterable
     {
-        yield 'strict' => [true, 'Strict'];
-        yield 'lax' => [false, 'Lax'];
+        yield 'strict' => [SameSiteModeEnum::STRICT, 'Strict'];
+        yield 'lax' => [SameSiteModeEnum::LAX, 'Lax'];
+        yield 'lax with strict companion' => [SameSiteModeEnum::LAX_WITH_STRICT_COMPANION, 'Lax'];
     }
 
     #[DataProvider('sameSiteProvider')]
     #[RunInSeparateProcess]
-    public function testSessionCookieIsSecureHttpOnlyAndSameSite(bool $isSameSiteStrict, string $expectedSameSite): void
-    {
+    public function testSessionCookieIsSecureHttpOnlyAndSameSite(
+        SameSiteModeEnum $sameSiteMode,
+        string $expectedSameSite,
+    ): void {
         $savePath = $this->createSessionSavePath();
         $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
@@ -505,7 +509,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 sessionSettings: new SessionSettings(
                     savePath: $savePath,
                     individualName: AbstractSessionHandlerTest::SESSION_NAME,
-                    isSameSiteStrict: $isSameSiteStrict,
+                    sameSiteMode: $sameSiteMode,
                 ),
                 defaultSavePath: '/not/used',
                 clock: new FixedClock(now: new DateTimeImmutable()),

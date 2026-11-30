@@ -39,6 +39,13 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   extension is a 404.
 - `usesRequestLanguage: true` (all three route methods), `withRequestLanguageProvider()`, `withLanguageSwitchRoute()`:
   one path for all languages ([Languages](#languages)).
+- `requiresStrictContext: true` (all three route methods) or `withStrictContextByDefault()` (before the routes): a
+  guarded route; a link from another site gets a "Continue" page instead of the view. Needs
+  `SameSiteModeEnum::LAX_WITH_STRICT_COMPANION`
+  ([session-and-login.md](session-and-login.md#session-cookie-and-links-from-other-sites)).
+- `acceptsCrossSitePost: true` (all three route methods): the route accepts form posts from other sites (Microsoft
+  login, payment provider); others refuse them before the view
+  ([session-and-login.md](session-and-login.md#session-cookie-and-links-from-other-sites)).
 - `withCsp()`, `withoutSession()`, `withSessionHandler()`, `withLogger()`, `withLoginTarget()`, `withTemplateTags()`,
   `withNavigation()`, `withExceptionHandler()`: the arguments of `Core::prepareHttpResponse()`.
 - `withFileSessions(sessionSettings: new SessionSettings(maxLifeTime: 43200))`: the default session files with own

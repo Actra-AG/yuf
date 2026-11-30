@@ -26,8 +26,14 @@ final class FileSessionHandler extends AbstractSessionHandler
         private readonly SessionSettings $sessionSettings,
         private readonly string $defaultSavePath,
         Clock $clock,
+        StrictCompanionCookieWriter $strictCompanionCookieWriter = new NativeStrictCompanionCookieWriter(),
     ) {
-        parent::__construct(httpRequest: $httpRequest, sessionSettings: $sessionSettings, clock: $clock);
+        parent::__construct(
+            httpRequest: $httpRequest,
+            sessionSettings: $sessionSettings,
+            clock: $clock,
+            strictCompanionCookieWriter: $strictCompanionCookieWriter,
+        );
     }
 
     /**

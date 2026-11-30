@@ -34,11 +34,13 @@ use actra\yuf\exception\NotFoundException;
 use actra\yuf\exception\PhpException;
 use actra\yuf\exception\UnauthorizedException;
 use actra\yuf\html\HtmlReplacementCollection;
+use actra\yuf\security\CrossSiteRequestRefusedException;
 use actra\yuf\security\CspNonce;
 use actra\yuf\security\CspPolicySettings;
 use actra\yuf\security\SessionCsrfTokenSource;
 use actra\yuf\session\ArraySessionStorage;
 use actra\yuf\session\Session;
+use actra\yuf\session\StrictContextRequiredException;
 use actra\yuf\tests\Double\auth\RecordingSsoNonceCookieWriter;
 use actra\yuf\tests\Double\core\FixedRequestLanguageProvider;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
@@ -54,6 +56,7 @@ use JsonException;
 use LogicException;
 use Override;
 use PDOException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -452,6 +455,174 @@ final class ExceptionHandlerTest extends TestCase
         }
 
         return $handler;
+    }
+
+    private function createContinueHandler(
+        string $uri = '/backend/page.html?id=7&a=b',
+        RequestMethodEnum $method = RequestMethodEnum::GET,
+        ?ContentType $contentType = null,
+        ?string $continueTemplate = null,
+        bool $isDebug = false,
+    ): ExceptionHandler {
+        $directory = $this->workDirectory->templateDirectory;
+        if ($continueTemplate !== null) {
+            file_put_contents(filename: $directory . 'continue.html', data: $continueTemplate);
+        }
+        $httpRequest = HttpRequestFactory::create(method: $method, uri: $uri);
+        $handler = $this->register(
+            context: $this->createContext(isDebug: $isDebug, errorDocsDirectory: $directory, httpRequest: $httpRequest),
+        );
+        $handler->setRequestHandler(
+            requestHandler: new RequestHandler(
+                httpRequest: $httpRequest,
+                routeCollection: new RouteCollection(),
+                availableLanguages: new LanguageCollection(),
+                hostPolicy: new HostPatterns(patterns: ['example.com']),
+                session: null,
+            ),
+        );
+        $handler->setContentHandler(
+            contentHandler: new ContentHandler(
+                contentType: $contentType ?? ContentType::createHtml(),
+                cspNonce: new CspNonce(value: ExceptionHandlerContextFactory::NONCE),
+            ),
+        );
+
+        return $handler;
+    }
+
+    public function testGuardedPageWithoutStrictContextShowsTheContinuePageOfTheProject(): void
+    {
+        $handler = $this->createContinueHandler(
+            continueTemplate: '<p lang="{tst:text value=\'language\'}"><a href="{tst:text value=\'continueUri\'}">Weiter</a></p>',
+        );
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $response->httpStatusCode);
+        $this->assertStringContainsString(
+            '<a href="/backend/page.html?id=7&amp;a=b">Weiter</a>',
+            ExceptionHandlerTest::content(response: $response),
+        );
+        $this->assertSame('private, no-store', $response->getHeader(key: 'Cache-Control'));
+        $this->assertNotNull($response->getHeader(key: 'Content-Security-Policy'));
+        $this->assertSame('same-origin', $response->getHeader(key: 'Cross-Origin-Opener-Policy'));
+        $this->assertSame('noindex, nofollow', $response->getHeader(key: 'X-Robots-Tag'));
+        $this->assertSame([], $this->logger->loggedMessages);
+    }
+
+    public function testContinuePageOfTheProjectEscapesTheUri(): void
+    {
+        $handler = $this->createContinueHandler(
+            uri: '/a?x="><script>alert(1)</script>',
+            continueTemplate: '<a href="{tst:text value=\'continueUri\'}">Weiter</a>',
+        );
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $content = ExceptionHandlerTest::content(response: $response);
+        $this->assertStringContainsString('<a href="/a?x=&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">', $content);
+        $this->assertStringNotContainsString('<script', $content);
+    }
+
+    public function testHeadRequestAlsoGetsTheContinuePage(): void
+    {
+        $handler = $this->createContinueHandler(method: RequestMethodEnum::HEAD);
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $response->httpStatusCode);
+        $this->assertSame('same-origin', $response->getHeader(key: 'Cross-Origin-Opener-Policy'));
+    }
+
+    public function testContinuePageIsAlsoShownInDebugMode(): void
+    {
+        $handler = $this->createContinueHandler(isDebug: true);
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $response->httpStatusCode);
+        $this->assertStringContainsString('>Continue</a>', ExceptionHandlerTest::content(response: $response));
+    }
+
+    public function testContinuePageWithoutTemplateIsAMinimalPage(): void
+    {
+        $handler = $this->createContinueHandler(uri: '/a?x="><script>alert(1)</script>');
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $content = ExceptionHandlerTest::content(response: $response);
+        $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $response->httpStatusCode);
+        // The target is shown, too: the user sees where the click goes
+        $this->assertStringContainsString(
+            '<a href="/a?x=&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">Continue</a>:'
+            . ' /a?x=&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</p>',
+            $content,
+        );
+        $this->assertStringNotContainsString('<script', $content);
+        $this->assertStringContainsString('noindex', $content);
+        $this->assertSame(
+            "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';",
+            $response->getHeader(key: 'Content-Security-Policy'),
+        );
+        $this->assertSame('same-origin', $response->getHeader(key: 'Cross-Origin-Opener-Policy'));
+        $this->assertSame('noindex, nofollow', $response->getHeader(key: 'X-Robots-Tag'));
+        $this->assertSame([], $this->logger->loggedMessages);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function noLocalPathProvider(): array
+    {
+        return [
+            'protocol-relative' => ['//evil.example/'],
+            'backslash' => ['/\\evil.example/'],
+            'absolute' => ['https://evil.example/'],
+            'white space' => ["/\t/evil.example/"],
+        ];
+    }
+
+    /**
+     * No open redirect: a URI that a browser could read as another host links to the start page.
+     */
+    #[DataProvider('noLocalPathProvider')]
+    public function testContinueLinkOfAUriThatIsNoLocalPathGoesToTheStartPage(string $uri): void
+    {
+        $handler = $this->createContinueHandler(uri: $uri);
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $this->assertStringContainsString('<a href="/">Continue</a>', ExceptionHandlerTest::content(response: $response));
+    }
+
+    public function testRequestThatIsNoPageViewGetsTheUnauthorizedResponse(): void
+    {
+        $handler = $this->createContinueHandler(contentType: ContentType::createJson());
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_UNAUTHORIZED, $response->httpStatusCode);
+        $this->assertStringNotContainsString('Continue', ExceptionHandlerTest::content(response: $response));
+    }
+
+    public function testRefusedCrossSiteRequestOfAJsonRouteGetsAJsonUnauthorizedResponse(): void
+    {
+        $handler = $this->createContinueHandler(method: RequestMethodEnum::POST, contentType: ContentType::createJson());
+
+        $response = $handler->createResponse(throwable: new CrossSiteRequestRefusedException());
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_UNAUTHORIZED, $response->httpStatusCode);
+        $this->assertStringStartsWith('application/json', (string) $response->getHeader(key: 'Content-Type'));
+    }
+
+    public function testPostGetsTheUnauthorizedResponse(): void
+    {
+        $handler = $this->createContinueHandler(method: RequestMethodEnum::POST);
+
+        $response = $handler->createResponse(throwable: new StrictContextRequiredException());
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_UNAUTHORIZED, $response->httpStatusCode);
     }
 
     public function testNotLoggedInUserIsRedirectedToTheLoginPathWithTheRequestedUri(): void

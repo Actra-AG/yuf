@@ -21,7 +21,7 @@ final readonly class SessionSettings
      * @param string $individualName The name of the session cookie, empty for PHP's default
      * @param int $maxLifeTime Seconds without activity until a session expires
      * @param int $gcProbability With `$gcDivisor`: the chance that a request collects expired sessions (default 1/1000)
-     * @param bool $isSameSiteStrict `SameSite=Strict` for the session cookie, `Lax` otherwise
+     * @param SameSiteModeEnum $sameSiteMode The `SameSite` protection of the session cookie (see the cases)
      *
      * @throws InvalidArgumentException if a number is out of range
      */
@@ -31,7 +31,7 @@ final readonly class SessionSettings
         public int $maxLifeTime = 3600,
         public int $gcProbability = 1,
         public int $gcDivisor = 1000,
-        public bool $isSameSiteStrict = true,
+        public SameSiteModeEnum $sameSiteMode = SameSiteModeEnum::STRICT,
     ) {
         if ($maxLifeTime < 1) {
             throw new InvalidArgumentException(message: 'The session lifetime must be at least one second.');

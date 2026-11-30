@@ -301,9 +301,29 @@ abstract class Authenticator
      */
     protected function assertNoLoginTried(): void
     {
+        $this->assertNotExecutedYet();
+        $this->assertNotLoggedIn();
+    }
+
+    /**
+     * Without touching the session.
+     *
+     * @throws LogicException
+     */
+    protected function assertNotExecutedYet(): void
+    {
         if ($this->authResult !== AuthResultEnum::UNDEFINED) {
             throw new LogicException(message: 'It is not allowed to execute this method multiple times.');
         }
+    }
+
+    /**
+     * Starts the session (its first access).
+     *
+     * @throws LogicException
+     */
+    protected function assertNotLoggedIn(): void
+    {
         if ($this->authSession->isLoggedIn()) {
             throw new LogicException(message: 'It is not allowed to log in, if user is already logged in.');
         }

@@ -21,6 +21,7 @@ use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\Language;
 use actra\yuf\core\LocaleHandler;
 use actra\yuf\core\RecordingResponseSender;
+use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\core\Route;
 use actra\yuf\core\ViewContext;
@@ -28,9 +29,12 @@ use actra\yuf\core\ViewMap;
 use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\exception\NotFoundException;
 use actra\yuf\layout\NavigationItemCollection;
+use actra\yuf\security\CrossSiteRequestRefusedException;
 use actra\yuf\session\FileSessionHandler;
+use actra\yuf\session\SameSiteModeEnum;
 use actra\yuf\session\SessionPreferredLanguage;
 use actra\yuf\session\SessionSettings;
+use actra\yuf\session\StrictContextRequiredException;
 use actra\yuf\tests\Double\core\ConfigurableTestView;
 use actra\yuf\tests\Double\core\CoreWorkDirectory;
 use actra\yuf\tests\Double\core\FixedRequestLanguageProvider;
@@ -45,6 +49,7 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use LogicException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -231,6 +236,178 @@ final class AppTest extends TestCase
             ->prepare();
 
         $this->assertSame('<p>Hello</p>', $httpResponse->getContentString());
+    }
+
+    /**
+     * @return array<string, array{Closure(App): App, string}>
+     */
+    public static function guardedRouteProvider(): array
+    {
+        return [
+            'html' => [static fn(App $app): App => $app->withHtmlRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                requiresStrictContext: true,
+            ), '/sample.html'],
+            'file' => [static fn(App $app): App => $app->withFileRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                contentType: ContentType::createTxt(),
+                requiresStrictContext: true,
+            ), '/sample.txt'],
+            'json' => [static fn(App $app): App => $app->withJsonRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                requiresStrictContext: true,
+            ), '/sample'],
+        ];
+    }
+
+    /**
+     * @param Closure(App): App $addRoute
+     */
+    #[DataProvider('guardedRouteProvider')]
+    public function testRoutesCanRequireTheStrictContext(Closure $addRoute, string $uri): void
+    {
+        $app = $this->createAppWithoutStrictContext(uri: $uri);
+
+        $this->expectException(StrictContextRequiredException::class);
+        $addRoute($app)->prepare();
+    }
+
+    /**
+     * @return array<string, array{Closure(App): App, string}>
+     */
+    public static function defaultGuardedRouteProvider(): array
+    {
+        return [
+            'html' => [static fn(App $app): App => $app->withHtmlRoute(path: '/', viewGroup: 'frontend'), '/sample.html'],
+            'file' => [static fn(App $app): App => $app->withFileRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                contentType: ContentType::createTxt(),
+            ), '/sample.txt'],
+            'json' => [static fn(App $app): App => $app->withJsonRoute(path: '/', viewGroup: 'frontend'), '/sample'],
+            'language switch' => [
+                static fn(App $app): App => $app->withLanguageSwitchRoute(path: '/language/'),
+                '/language/',
+            ],
+        ];
+    }
+
+    /**
+     * @param Closure(App): App $addRoute
+     */
+    #[DataProvider('defaultGuardedRouteProvider')]
+    public function testStrictContextByDefaultGuardsTheRoutes(Closure $addRoute, string $uri): void
+    {
+        $app = $this->createAppWithoutStrictContext(uri: $uri)->withStrictContextByDefault();
+
+        $this->expectException(StrictContextRequiredException::class);
+        $addRoute($app)->prepare();
+    }
+
+    public function testRouteCanOptOutOfTheStrictContextByDefault(): void
+    {
+        $app = $this->createAppWithoutStrictContext(uri: '/sample.html')
+            ->withStrictContextByDefault()
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresStrictContext: false);
+
+        $httpResponse = $app->prepare();
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $httpResponse->httpStatusCode);
+    }
+
+    /**
+     * @return array<string, array{Closure(App): App, string}>
+     */
+    public static function crossSitePostRouteProvider(): array
+    {
+        return [
+            'html' => [static fn(App $app): App => $app->withHtmlRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                acceptsCrossSitePost: true,
+            ), '/sample.html'],
+            'file' => [static fn(App $app): App => $app->withFileRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                contentType: ContentType::createTxt(),
+                acceptsCrossSitePost: true,
+            ), '/sample.txt'],
+            'json' => [static fn(App $app): App => $app->withJsonRoute(
+                path: '/',
+                viewGroup: 'frontend',
+                acceptsCrossSitePost: true,
+            ), '/sample'],
+        ];
+    }
+
+    /**
+     * @param Closure(App): App $addRoute
+     */
+    #[DataProvider('crossSitePostRouteProvider')]
+    public function testRoutesCanAcceptCrossSitePosts(Closure $addRoute, string $uri): void
+    {
+        $httpRequest = HttpRequestFactory::create(
+            method: RequestMethodEnum::POST,
+            uri: $uri,
+            headers: ['Sec-Fetch-Site' => 'cross-site'],
+        );
+        $app = App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(),
+                httpRequest: $httpRequest,
+                responseSender: new RecordingResponseSender(),
+            ),
+            viewClassPrefix: 'actra\yuf\tests\Double',
+        )->withoutSession()->withLogger(logger: new RecordingLogger());
+
+        $isRefused = false;
+        try {
+            $addRoute($app)->prepare();
+        } catch (CrossSiteRequestRefusedException) {
+            $isRefused = true;
+        } catch (NotFoundException) {
+            // The view ran: the test view has no content for files and JSON
+        }
+
+        $this->assertFalse($isRefused);
+    }
+
+    public function testStrictContextByDefaultAfterTheRoutesThrows(): void
+    {
+        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend');
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('call it before them');
+        $app->withStrictContextByDefault();
+    }
+
+    /**
+     * A resumed session in `LAX_WITH_STRICT_COMPANION` mode whose request has not the `Strict` cookie.
+     */
+    private function createAppWithoutStrictContext(string $uri): App
+    {
+        $httpRequest = HttpRequestFactory::create(
+            uri: $uri,
+            cookies: ['PHPSESSID' => '0123456789abcdef0123456789abcdef'],
+        );
+
+        return App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(),
+                httpRequest: $httpRequest,
+                responseSender: new RecordingResponseSender(),
+            ),
+            viewClassPrefix: 'actra\yuf\tests\Double',
+        )->withSessionHandler(
+            sessionHandler: new NonStartingSessionHandler(
+                httpRequest: $httpRequest,
+                sessionSettings: new SessionSettings(sameSiteMode: SameSiteModeEnum::LAX_WITH_STRICT_COMPANION),
+                strictContext: false,
+            ),
+        )->withLogger(logger: new RecordingLogger());
     }
 
     public function testHtmlRouteUsesTheViewFactory(): void

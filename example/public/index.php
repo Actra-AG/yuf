@@ -11,6 +11,9 @@ use actra\yuf\App;
 use actra\yuf\core\BaseView;
 use actra\yuf\core\ViewContext;
 use actra\yuf\core\ViewMap;
+use actra\yuf\session\SameSiteModeEnum;
+use actra\yuf\session\SessionSettings;
+use app\view\backend\BackendView;
 use app\view\frontend\IndexView;
 
 // Composer loads yuf and the classes of app/ (in this repository: autoload and autoload-dev of composer.json)
@@ -29,5 +32,18 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
             create: fn(ViewContext $context): BaseView => new IndexView(context: $context),
         ),
     )
-    ->withoutSession()
+    // "/backend/" is guarded: a link from another site gets the "Continue" page (see docs/session-and-login.md)
+    ->withHtmlRoute(
+        path: '/backend/',
+        viewGroup: 'backend',
+        viewFactory: new ViewMap()->add(
+            fileTitle: 'index',
+            create: fn(ViewContext $context): BaseView => new BackendView(context: $context),
+        ),
+        requiresStrictContext: true,
+    )
+    // The session cookie is Lax (links from other sites keep the session), a second cookie is Strict
+    ->withFileSessions(
+        sessionSettings: new SessionSettings(sameSiteMode: SameSiteModeEnum::LAX_WITH_STRICT_COMPANION),
+    )
     ->run();

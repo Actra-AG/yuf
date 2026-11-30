@@ -75,6 +75,7 @@ final readonly class App
         private ?Closure $navigationProvider = null,
         private ?RequestLanguageProvider $requestLanguageProvider = null,
         private ?HostPolicy $hostPolicy = null,
+        private bool $requiresStrictContextByDefault = false,
     ) {}
 
     /**
@@ -176,6 +177,11 @@ final readonly class App
      *     redirected permanently to the path of the route (`/`); `false`: both URLs show the page
      * @param bool $usesRequestLanguage One path for all languages: the language is resolved per request (see
      *     `withRequestLanguageProvider()`) instead of `languageCode`
+     * @param ?bool $requiresStrictContext A guarded route (`SameSiteModeEnum::LAX_WITH_STRICT_COMPANION`): a request
+     *     with session but without its `Strict` cookie (a link from another site) gets the "Continue" page instead of
+     *     the view (see `docs/session-and-login.md`); `null`: see `withStrictContextByDefault()`
+     * @param bool $acceptsCrossSitePost Accept form posts from other sites (identity provider, payment provider);
+     *     otherwise they are refused before the view (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -189,6 +195,8 @@ final readonly class App
         HtmlFileExtensionEnum $fileExtension = HtmlFileExtensionEnum::HTML,
         bool $redirectDefaultFileName = true,
         bool $usesRequestLanguage = false,
+        ?bool $requiresStrictContext = null,
+        bool $acceptsCrossSitePost = false,
     ): App {
         $language = $this->resolveRouteLanguage(languageCode: $languageCode, usesRequestLanguage: $usesRequestLanguage);
         $isDefaultRoute = $usesRequestLanguage
@@ -209,6 +217,8 @@ final readonly class App
                 viewFactory: $viewFactory,
                 redirectDefaultFileName: $redirectDefaultFileName,
                 usesRequestLanguage: $usesRequestLanguage,
+                requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
+                acceptsCrossSitePost: $acceptsCrossSitePost,
             ),
         );
     }
@@ -220,6 +230,11 @@ final readonly class App
      * @param ?string $languageCode A language added with `withLanguage()`; `null`: the first language (if any)
      * @param bool $usesRequestLanguage The language is resolved per request (see `withRequestLanguageProvider()`)
      *     instead of `languageCode`
+     * @param ?bool $requiresStrictContext A guarded route (`SameSiteModeEnum::LAX_WITH_STRICT_COMPANION`): a request
+     *     with session but without its `Strict` cookie (a link from another site) gets the "Continue" page instead of
+     *     the view (see `docs/session-and-login.md`); `null`: see `withStrictContextByDefault()`
+     * @param bool $acceptsCrossSitePost Accept form posts from other sites (identity provider, payment provider);
+     *     otherwise they are refused before the view (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -232,6 +247,8 @@ final readonly class App
         ?string $languageCode = null,
         ?ViewFactory $viewFactory = null,
         bool $usesRequestLanguage = false,
+        ?bool $requiresStrictContext = null,
+        bool $acceptsCrossSitePost = false,
     ): App {
         return $this->withRoute(
             route: new Route(
@@ -248,6 +265,8 @@ final readonly class App
                 acceptedExtension: $contentType->type,
                 viewFactory: $viewFactory,
                 usesRequestLanguage: $usesRequestLanguage,
+                requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
+                acceptsCrossSitePost: $acceptsCrossSitePost,
             ),
         );
     }
@@ -259,6 +278,11 @@ final readonly class App
      * @param ?string $languageCode A language added with `withLanguage()`; `null`: the first language (if any)
      * @param bool $usesRequestLanguage The language is resolved per request (see `withRequestLanguageProvider()`)
      *     instead of `languageCode`
+     * @param ?bool $requiresStrictContext A guarded route (`SameSiteModeEnum::LAX_WITH_STRICT_COMPANION`): a request
+     *     with session but without its `Strict` cookie (a link from another site) gets the "Continue" page instead of
+     *     the view (see `docs/session-and-login.md`); `null`: see `withStrictContextByDefault()`
+     * @param bool $acceptsCrossSitePost Accept form posts from other sites (identity provider, payment provider);
+     *     otherwise they are refused before the view (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -270,6 +294,8 @@ final readonly class App
         ?string $languageCode = null,
         ?ViewFactory $viewFactory = null,
         bool $usesRequestLanguage = false,
+        ?bool $requiresStrictContext = null,
+        bool $acceptsCrossSitePost = false,
     ): App {
         return $this->withRoute(
             route: new Route(
@@ -286,6 +312,8 @@ final readonly class App
                 acceptedExtension: '',
                 viewFactory: $viewFactory,
                 usesRequestLanguage: $usesRequestLanguage,
+                requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
+                acceptsCrossSitePost: $acceptsCrossSitePost,
             ),
         );
     }
@@ -374,6 +402,8 @@ final readonly class App
                 },
                 defaultContentType: ContentType::createHtml(),
                 acceptedExtension: '',
+                // It writes the session on GET: guarded like the other routes
+                requiresStrictContext: $this->requiresStrictContextByDefault,
             ),
         );
     }
@@ -395,6 +425,25 @@ final readonly class App
     public function withHostPolicy(HostPolicy $hostPolicy): App
     {
         return clone($this, ['hostPolicy' => $hostPolicy]);
+    }
+
+    /**
+     * Guards the routes added after this call (`requiresStrictContext`), e.g. in a backend-only project; a route that
+     * a link from another site must reach directly (login, hand-over of a shared login) sets
+     * `requiresStrictContext: false`. Needs `SameSiteModeEnum::LAX_WITH_STRICT_COMPANION` (see
+     * `docs/session-and-login.md`).
+     *
+     * @throws LogicException if routes were added already: call it before them
+     */
+    public function withStrictContextByDefault(): App
+    {
+        if ($this->routes !== []) {
+            throw new LogicException(
+                message: 'withStrictContextByDefault() applies to the routes added after it: call it before them.',
+            );
+        }
+
+        return clone($this, ['requiresStrictContextByDefault' => true]);
     }
 
     /**

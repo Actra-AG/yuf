@@ -34,12 +34,16 @@ final class NonStartingSessionHandler extends AbstractSessionHandler
 
     /**
      * @param ?HttpRequest $httpRequest The request of the client, e.g. with a session cookie (default: none)
+     * @param bool $strictContext The answer of `isStrictContext()`
      */
-    public function __construct(?HttpRequest $httpRequest = null)
-    {
+    public function __construct(
+        ?HttpRequest $httpRequest = null,
+        SessionSettings $sessionSettings = new SessionSettings(),
+        private readonly bool $strictContext = true,
+    ) {
         parent::__construct(
             httpRequest: $httpRequest ?? HttpRequestFactory::create(),
-            sessionSettings: new SessionSettings(),
+            sessionSettings: $sessionSettings,
             clock: new FixedClock(now: new DateTimeImmutable()),
         );
     }
@@ -55,6 +59,14 @@ final class NonStartingSessionHandler extends AbstractSessionHandler
         }
         $this->started = true;
         $this->starts++;
+    }
+
+    #[Override]
+    public function isStrictContext(): bool
+    {
+        $this->ensureStarted();
+
+        return $this->strictContext;
     }
 
     #[Override]

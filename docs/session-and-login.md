@@ -71,6 +71,63 @@ Forms and table filters work without CSRF protection then: without a session coo
 `FormContext` has no `CsrfTokenSource`, so a form has no CSRF field. Tables, `SearchState` and upload storage need a
 `Session`: build one on an `ArraySessionStorage`, the state then lives for one request.
 
+### Session cookie and links from other sites
+
+The session cookie is `Secure`, `HttpOnly` and `SameSite` by `SessionSettings::$sameSiteMode`:
+
+| `SameSiteModeEnum`          | Session cookie            | A link from another site                     | For                                 |
+|-----------------------------|---------------------------|----------------------------------------------|-------------------------------------|
+| `STRICT` (default)          | `Strict`                  | has no session: a new one replaces it        | sites without login                 |
+| `LAX`                       | `Lax`                     | has the session                              | sites without guarded pages         |
+| `LAX_WITH_STRICT_COMPANION` | `Lax`, plus `Strict` twin | has the session; guarded routes: "Continue"  | backends, multi-step forms          |
+
+- **The problem with `STRICT`:** browsers do not send a `Strict` cookie on a navigation that starts on another site,
+  also not on the redirects that follow it (Outlook Safe Links, Teams, webmail rewrite links into such a chain). yuf
+  starts a new session whose cookie replaces the one of the browser: all tabs lose their login, a form being filled in
+  fails on submit. A link typed, bookmarked or opened from a desktop app (`Sec-Fetch-Site: none`) has the cookie.
+- **`LAX_WITH_STRICT_COMPANION`** (like GitHub): every new session and every new ID gets a random companion cookie
+  `__Host-<session name>-strict` (`Strict`, `Secure`, `HttpOnly`, path `/`, the lifetime of the session cookie; the
+  session stores only its hash). A request has the *strict context* (`AbstractSessionHandler::isStrictContext()`) if it
+  has the companion of its session and is not marked `cross-site`.
+  - **Guarded routes** (`requiresStrictContext: true` per route, or `App::withStrictContextByDefault()` for all routes
+    added after it): a `GET`/`HEAD` of a page view without the strict context gets the "Continue" page instead of the
+    view, other content types and `OPTIONS` a 401. The click on "Continue" is a same-origin navigation and has the
+    companion. A request without session cookie is not checked (login redirect as usual).
+  - **Requests that change data** (`POST`, `PUT`, `PATCH`, `DELETE`) of a resumed session without companion are
+    refused (401) on every route, the session stays unchanged (defence in depth: browsers send no `Lax` cookie on a
+    cross-site `POST` either).
+  - **Lost companion** (deleted, cookie limit of the browser, session from before the switch): a read-only request
+    that is not cross-site gets a new one; a guarded page shows "Continue" once.
+  - A guarded route with `LAX` is a configuration error (`LogicException` on every request); with `STRICT`, a resumed
+    session is strict unless the request is marked `cross-site` (e.g. after `changeCookieSameSiteToLax()`).
+- **Which routes to guard:** a backend-only project calls `withStrictContextByDefault()` and opts out only the routes
+  a link from another site must reach directly (`requiresStrictContext: false`: login, hand-over of a shared login). A
+  hybrid project guards its backend routes; links to its frontend forms keep their session without a click. A shared
+  login across domains leaves its login and hand-over routes unguarded: the target page of a domain switch needs one
+  click if it is guarded (any link can start the login chain, so the chain does not lift the guard).
+- **What `Lax` allows on unguarded routes:** a page of another site can open them with the session (link,
+  `window.open`). They must have no side effects on `GET` (also no session writes). Send
+  `Cross-Origin-Opener-Policy: same-origin` on pages with personal data.
+- **"Another site" is another registrable domain:** subdomains are the same site and get both cookies; CSRF tokens stay
+  required.
+- **The "Continue" page:** `continue.html` in the error docs directory (the design and texts of the project; the
+  replacement `continueUri` is the requested path, only a local path, else the root of the language), else a minimal
+  built-in page that shows the target. Both: status 200, `Cache-Control: private, no-store`, `X-Robots-Tag: noindex,
+  nofollow`, `Cross-Origin-Opener-Policy: same-origin`; the built-in page has its own strict CSP. No JavaScript, no
+  meta refresh, no form and no `csrfField` in `continue.html`. A `RequestLanguageProvider` runs before the guard: it
+  must have no side effects.
+- **Form posts from other sites** (all modes): browsers send no session cookie on them. `Core` refuses a request
+  that changes data (`POST`, `PUT`, `PATCH`, `DELETE`) marked `Sec-Fetch-Site: cross-site` before the view (401),
+  without touching the session (also not on the error page, also for an unknown path). Browsers without Fetch
+  Metadata: a post with an `Origin` of another host (or `null`) counts as cross-site. A route that must receive such
+  posts (identity provider, payment provider, a form on another site) sets `acceptsCrossSitePost: true`: its view
+  must verify the request (nonce, signature) before it touches the session, also for the answer to a failed check:
+  a session started without the cookie of the browser replaces it. Requests of servers (webhooks) send neither header and are
+  not affected. A `RequestLanguageProvider` that starts the session is a configuration error (`LogicException` on such
+  a post).
+- **Switching from `STRICT`:** the browser keeps the old `Strict` session cookie until PHP sends a new ID (next login,
+  or the rotation after at most 30 minutes). After the deploy, a form that is already open fails once.
+
 ## Login
 
 `AuthSession` (`$this->context->authSession`) holds the login: `logIn()`, `logOut()`, `isLoggedIn()` and
@@ -246,6 +303,10 @@ bytes), sends it to Microsoft and keeps it in its own cookie (`__Secure-yuf-sso-
 microsoftIdToken:)` (the same `redirectUri`) compares it with the token, and deletes the cookie in every case: a nonce
 is used once, a token without the cookie of the same browser fails. The project stores no nonce, and the session
 cookie keeps `Strict`.
+
+Microsoft posts the token from its own site: the route of the redirect URI needs `acceptsCrossSitePost: true`,
+otherwise it is refused. `microsoftIdTokenLogin()` checks the nonce before it touches the session; on `false` (failed
+check) the view answers without the session too (no form with CSRF field, no `AuthSession`) ([Session cookie and links from other sites](#session-cookie-and-links-from-other-sites)).
 
 ### Login on another host
 
@@ -432,7 +493,8 @@ $sharedLogin->end(sharedLoginId: $storedSharedLoginId);
 - **Session cookies:** the login host must see its session on a request that comes from a site, and the site its
   session on the way back: send the session cookie as `Lax` after every login
   (`redirectAndExit(sameSiteLaxSessionHandler:)`), on the login host also after the login on its own login page. A `Strict` session of a visitor without login is not
-  sent on the way back; the hand-over page then starts a new one.
+  sent on the way back; the hand-over page then starts a new one. With `LAX_WITH_STRICT_COMPANION`, keep the login
+  and hand-over routes unguarded ([Session cookie and links from other sites](#session-cookie-and-links-from-other-sites)).
 
 ### Users without password
 

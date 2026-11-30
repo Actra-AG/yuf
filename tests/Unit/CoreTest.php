@@ -21,6 +21,7 @@ use actra\yuf\core\LanguageCollection;
 use actra\yuf\core\LocaleHandler;
 use actra\yuf\core\ProtocolEnum;
 use actra\yuf\core\RecordingResponseSender;
+use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\core\Route;
 use actra\yuf\core\RouteCollection;
 use actra\yuf\core\ViewContext;
@@ -29,8 +30,12 @@ use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\exception\NotFoundException;
 use actra\yuf\html\HtmlReplacementCollection;
 use actra\yuf\layout\NavigationItemCollection;
+use actra\yuf\security\CrossSiteRequestRefusedException;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\session\SameSiteModeEnum;
 use actra\yuf\session\SessionPreferredLanguage;
+use actra\yuf\session\SessionSettings;
+use actra\yuf\session\StrictContextRequiredException;
 use actra\yuf\template\TemplateData;
 use actra\yuf\tests\Double\core\CoreWorkDirectory;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
@@ -42,6 +47,7 @@ use actra\yuf\tests\Double\template\NamedTag;
 use InvalidArgumentException;
 use LogicException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -52,6 +58,7 @@ use PHPUnit\Framework\TestCase;
 final class CoreTest extends TestCase
 {
     private CoreWorkDirectory $workDirectory;
+    private ?Core $preparedCore = null;
 
     #[Override]
     protected function setUp(): void
@@ -371,6 +378,272 @@ final class CoreTest extends TestCase
         $this->assertSame(1, $sessionHandler->closes);
         $this->assertTrue($sessionHandler->isClosed());
         $this->assertSame('full', $core->session?->getString(key: 'cart'));
+    }
+
+    /**
+     * A route with `requiresStrictContext`: returns whether the view ran; throws what the guard throws.
+     *
+     * @param array<string, string> $cookies
+     */
+    private function prepareGuardedRoute(
+        bool $strictContext,
+        array $cookies = ['PHPSESSID' => '0123456789abcdef0123456789abcdef'],
+        RequestMethodEnum $method = RequestMethodEnum::GET,
+        SameSiteModeEnum $sameSiteMode = SameSiteModeEnum::LAX_WITH_STRICT_COMPANION,
+        bool $requiresStrictContext = true,
+        string $fetchSite = '',
+        bool $acceptsCrossSitePost = false,
+        string $origin = '',
+        bool $startSessionBefore = false,
+    ): bool {
+        $_SESSION = [];
+        $headers = [];
+        if ($fetchSite !== '') {
+            $headers['Sec-Fetch-Site'] = $fetchSite;
+        }
+        if ($origin !== '') {
+            $headers['Origin'] = $origin;
+        }
+        $httpRequest = HttpRequestFactory::create(method: $method, headers: $headers, cookies: $cookies);
+        $core = $this->createCore(httpRequest: $httpRequest);
+        $viewRan = false;
+        $route = new Route(
+            path: '/',
+            viewDirectory: $this->workDirectory->viewDirectory,
+            viewCallback: function () use (&$viewRan): string {
+                $viewRan = true;
+
+                return 'Backend';
+            },
+            defaultContentType: ContentType::createTxt(),
+            requiresStrictContext: $requiresStrictContext,
+            acceptsCrossSitePost: $acceptsCrossSitePost,
+        );
+        $this->preparedCore = $core;
+        $sessionHandler = new NonStartingSessionHandler(
+            httpRequest: $httpRequest,
+            sessionSettings: new SessionSettings(sameSiteMode: $sameSiteMode),
+            strictContext: $strictContext,
+        );
+        if ($startSessionBefore) {
+            // Like a RequestLanguageProvider that reads the session
+            $sessionHandler->ensureStarted();
+        }
+        $core->prepareHttpResponse(
+            logger: new RecordingLogger(),
+            routeCollection: new RouteCollection(routes: [$route]),
+            individualSessionHandler: $sessionHandler,
+        );
+
+        return $viewRan;
+    }
+
+    public function testGuardedRouteWithoutStrictContextDoesNotRunTheView(): void
+    {
+        $this->expectException(StrictContextRequiredException::class);
+
+        $this->prepareGuardedRoute(strictContext: false);
+    }
+
+    public function testGuardedRouteInStrictContextRunsTheView(): void
+    {
+        $this->assertTrue($this->prepareGuardedRoute(strictContext: true));
+    }
+
+    /**
+     * Without session there is nothing to protect: the view runs (e.g. and redirects to the login page).
+     */
+    public function testGuardedRouteWithoutSessionRunsTheView(): void
+    {
+        $this->assertTrue($this->prepareGuardedRoute(strictContext: false, cookies: []));
+    }
+
+    /**
+     * A request that changes data is checked by the session itself.
+     */
+    public function testGuardedRouteDoesNotCheckARequestThatChangesData(): void
+    {
+        $this->assertTrue($this->prepareGuardedRoute(strictContext: false, method: RequestMethodEnum::POST));
+    }
+
+    /**
+     * @return array<string, array{RequestMethodEnum, string, string}>
+     */
+    public static function refusedCrossSiteProvider(): array
+    {
+        return [
+            'post' => [RequestMethodEnum::POST, 'cross-site', ''],
+            'put' => [RequestMethodEnum::PUT, 'cross-site', ''],
+            'patch' => [RequestMethodEnum::PATCH, 'cross-site', ''],
+            'delete' => [RequestMethodEnum::DELETE, 'cross-site', ''],
+            'browser without fetch metadata, other origin' => [RequestMethodEnum::POST, '', 'https://evil.example'],
+            'browser without fetch metadata, other port' => [RequestMethodEnum::POST, '', 'https://example.com:8443'],
+            'browser without fetch metadata, opaque origin' => [RequestMethodEnum::POST, '', 'null'],
+        ];
+    }
+
+    /**
+     * A form post from another site has no session cookie: a new session would replace the one of the browser.
+     */
+    #[DataProvider('refusedCrossSiteProvider')]
+    public function testCrossSitePostIsRefusedBeforeTheView(
+        RequestMethodEnum $method,
+        string $fetchSite,
+        string $origin,
+    ): void {
+        try {
+            $this->prepareGuardedRoute(
+                strictContext: true,
+                cookies: [],
+                method: $method,
+                requiresStrictContext: false,
+                fetchSite: $fetchSite,
+                origin: $origin,
+            );
+            CoreTest::fail('A cross-site POST must be refused.');
+        } catch (CrossSiteRequestRefusedException) {
+        }
+
+        $sessionHandler = $this->preparedCore?->sessionHandler;
+        $this->assertInstanceOf(NonStartingSessionHandler::class, $sessionHandler);
+        $this->assertSame(0, $sessionHandler->starts);
+    }
+
+    /**
+     * @return array<string, array{RequestMethodEnum, string, bool}>
+     */
+    public static function acceptedCrossSiteProvider(): array
+    {
+        return [
+            'route accepts cross-site posts' => [RequestMethodEnum::POST, 'cross-site', true],
+            'same-origin post' => [RequestMethodEnum::POST, 'same-origin', false],
+            'same-site post (subdomain)' => [RequestMethodEnum::POST, 'same-site', false],
+            'post without fetch metadata (server, old browser)' => [RequestMethodEnum::POST, '', false],
+            'cross-site link' => [RequestMethodEnum::GET, 'cross-site', false],
+        ];
+    }
+
+    /**
+     * Browsers without Fetch Metadata: the origin of a form of the site itself, also behind a proxy that terminates TLS.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function ownOriginProvider(): array
+    {
+        return [
+            'same origin' => ['https://example.com'],
+            'other scheme' => ['http://example.com'],
+            'host in upper case' => ['https://EXAMPLE.com'],
+        ];
+    }
+
+    #[DataProvider('ownOriginProvider')]
+    public function testPostWithTheOriginOfTheSiteRunsTheView(string $origin): void
+    {
+        $this->assertTrue(
+            $this->prepareGuardedRoute(
+                strictContext: true,
+                method: RequestMethodEnum::POST,
+                requiresStrictContext: false,
+                origin: $origin,
+            ),
+        );
+    }
+
+    public function testCrossSitePostIsRefusedWithoutSessions(): void
+    {
+        $httpRequest = HttpRequestFactory::create(
+            method: RequestMethodEnum::POST,
+            uri: '/sample.html',
+            headers: ['Sec-Fetch-Site' => 'cross-site'],
+        );
+
+        $this->expectException(CrossSiteRequestRefusedException::class);
+        $this->createCore(httpRequest: $httpRequest)->prepareHttpResponse(
+            logger: new RecordingLogger(),
+            routeCollection: new RouteCollection(routes: [$this->createViewRoute()]),
+            individualSessionHandler: false,
+        );
+    }
+
+    /**
+     * Its cookie is queued already: the refusal could not keep the session of the browser.
+     */
+    public function testSessionStartedBeforeTheCheckOfACrossSitePostIsAConfigurationError(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('The session was started before the route was checked');
+
+        $this->prepareGuardedRoute(
+            strictContext: true,
+            cookies: [],
+            method: RequestMethodEnum::POST,
+            requiresStrictContext: false,
+            fetchSite: 'cross-site',
+            startSessionBefore: true,
+        );
+    }
+
+    #[DataProvider('acceptedCrossSiteProvider')]
+    public function testRequestsThatAreNotRefusedAsCrossSiteRunTheView(
+        RequestMethodEnum $method,
+        string $fetchSite,
+        bool $acceptsCrossSitePost,
+    ): void {
+        $this->assertTrue(
+            $this->prepareGuardedRoute(
+                strictContext: true,
+                method: $method,
+                requiresStrictContext: false,
+                fetchSite: $fetchSite,
+                acceptsCrossSitePost: $acceptsCrossSitePost,
+            ),
+        );
+    }
+
+    public function testRouteWithoutGuardRunsTheViewWithoutStrictContext(): void
+    {
+        $this->assertTrue($this->prepareGuardedRoute(strictContext: false, requiresStrictContext: false));
+    }
+
+    public function testGuardedRouteWithLaxSessionIsAConfigurationError(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIs(
+            'The route "/" requires the Strict context, which a session with SameSiteModeEnum::LAX cannot tell: use'
+            . ' LAX_WITH_STRICT_COMPANION.',
+        );
+
+        $this->prepareGuardedRoute(strictContext: false, sameSiteMode: SameSiteModeEnum::LAX);
+    }
+
+    /**
+     * The configuration error shows on every request, also of another route and without session cookie.
+     */
+    public function testGuardedRouteWithLaxSessionFailsOnARequestOfAnotherRoute(): void
+    {
+        $httpRequest = HttpRequestFactory::create(uri: '/sample.html');
+        $core = $this->createCore(httpRequest: $httpRequest);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('The route "/backend/" requires the Strict context');
+        $core->prepareHttpResponse(
+            logger: new RecordingLogger(),
+            routeCollection: new RouteCollection(routes: [
+                $this->createViewRoute(),
+                new Route(
+                    path: '/backend/',
+                    viewDirectory: $this->workDirectory->viewDirectory,
+                    viewCallback: static fn(): string => 'Backend',
+                    defaultContentType: ContentType::createTxt(),
+                    requiresStrictContext: true,
+                ),
+            ]),
+            individualSessionHandler: new NonStartingSessionHandler(
+                httpRequest: $httpRequest,
+                sessionSettings: new SessionSettings(sameSiteMode: SameSiteModeEnum::LAX),
+            ),
+        );
     }
 
     /**
