@@ -15,7 +15,8 @@ same-origin) instead of the content. Projects that do not opt in keep `Strict`.
 - **Release v9.0.0:** decided deliberately (many changes since v8.0.0). The v8 entries of `UPGRADE.md` moved to
   `docs/upgrade/v8.md`.
 - **Guard per route:** `requiresStrictContext` per route, `App::withStrictContextByDefault()` for all routes added
-  after it (backend-only projects); login and hand-over routes of a shared login stay unguarded.
+  after it (backend-only projects); login and hand-over routes of a shared login stay unguarded. A guarded route
+  exempts single pages by file title (`unguardedFileTitles`, v9.1.0), e.g. the hand-over page of a backend.
 - **Requests that change data** of a resumed session need the companion in this mode.
 - **Form posts from other sites** (all modes, on by default): refused before the view without starting a session;
   routes that receive them (identity provider, payment provider) set `acceptsCrossSitePost: true`.
@@ -46,13 +47,11 @@ same-origin) instead of the content. Projects that do not opt in keep `Strict`.
 ## Open points
 
 - Verify in Firefox and Safari (example app, `/backend/`), and the ID rotation on a link from another site.
-- After the release, skeleton `../yuf-skeleton` (decision 30.11.2026: template and hint only): constraint `^9.0`,
-  `app/error_docs/continue.html` as in the example, a comment in `public/index.php` how a project with login turns
-  the mode on (`LAX_WITH_STRICT_COMPANION`, `withStrictContextByDefault()`, `acceptsCrossSitePost: true` for
-  callbacks). No backend page: the skeleton keeps `withoutSession()`.
 - After the release: the consuming projects raise the constraint and test.
 
 ## Handover notes
 
 - 30.11.2026: implemented with tests, docs (`docs/session-and-login.md`, `docs/setup.md`), `UPGRADE.md` v9.0.0 and
   the example (`/backend/`, `continue.html`). Verified in Chrome. `composer check` green.
+- 30.11.2026: released as v9.0.0; v9.1.0 adds `unguardedFileTitles`. The skeleton is updated (template and hint only,
+  no backend page). Open: the points above.
