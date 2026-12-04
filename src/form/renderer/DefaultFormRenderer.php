@@ -107,7 +107,7 @@ final class DefaultFormRenderer extends FormRenderer
             );
             $liTag->addText(htmlText: $htmlText);
             $ulTag->addTag(htmlTag: $liTag);
-            $divTag->addTag(htmlTag: $ulTag);
         }
+        $divTag->addTag(htmlTag: $ulTag);
     }
 }
