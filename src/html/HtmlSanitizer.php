@@ -17,8 +17,8 @@ use InvalidArgumentException;
 
 /**
  * Reduces HTML from an external source (e.g. product texts of an API) to an allowlist of tags and attributes. Parsed
- * like a browser does (HTML5): disallowed elements are unwrapped (their text is kept), `script`, `style` and
- * `template` are removed with their content, comments and all other attributes are dropped.
+ * like a browser does (HTML5): disallowed elements are unwrapped (their text is kept), `script`, `style`, `template`,
+ * `base` and `meta` are removed with their content, comments and all other attributes are dropped.
  */
 final class HtmlSanitizer
 {
@@ -45,26 +45,51 @@ final class HtmlSanitizer
         'td' => ['colspan', 'rowspan'],
     ];
     private const string HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
-    private const array REMOVED_TAGS = ['script', 'style', 'template'];
-    private const array FORBIDDEN_ATTRIBUTES = ['style'];
-    private const array URL_ATTRIBUTES = ['href', 'src', 'cite', 'action', 'formaction', 'poster', 'background'];
+    // `base` changes the target of every relative URL, `meta` can redirect (refresh) or set the CSP and charset
+    private const array REMOVED_TAGS = ['script', 'style', 'template', 'base', 'meta'];
+    // Not validated: CSS (`style`), HTML (`srcdoc`), refresh URLs (`http-equiv` with `content`), URL lists of applets
+    private const array FORBIDDEN_ATTRIBUTES = ['style', 'srcdoc', 'http-equiv', 'archive'];
+    // Attributes with a single URL, including obsolete ones that browsers still load or follow
+    private const array URL_ATTRIBUTES = [
+        'href',
+        'src',
+        'cite',
+        'action',
+        'formaction',
+        'poster',
+        'background',
+        'data',
+        'codebase',
+        'classid',
+        'longdesc',
+        'manifest',
+        'icon',
+        'lowsrc',
+        'dynsrc',
+        'profile',
+    ];
+    // Attributes with URLs separated by ASCII whitespace
+    private const array URL_LIST_ATTRIBUTES = ['ping'];
+    // Attributes with image candidates (`url descriptor, …`)
+    private const array SRCSET_ATTRIBUTES = ['srcset', 'imagesrcset'];
     private const array ALLOWED_URL_SCHEMES = ['http', 'https', 'mailto', 'tel'];
     // ASCII whitespace of the HTML spec, which separates the candidates of `srcset` and is stripped around URLs
     private const string ASCII_WHITESPACE = "\t\n\f\r ";
 
     /**
      * @param array<string, list<string>> $allowedTags Lowercase tag name => allowed lowercase attribute names; URLs
-     *     in allowed URL attributes (`href`, `src`, …) are kept only for http, https, mailto, tel or without scheme;
-     *     `srcset` is kept only if every candidate URL is allowed and every descriptor (`2x`, `640w`) is valid, and
-     *     written back normalized (`url descriptor, …`)
+     *     in allowed URL attributes (`href`, `src`, `data`, `ping`, …) are kept only for http, https, mailto, tel or
+     *     without scheme (`ping`: every URL); `srcset` and `imagesrcset` are kept only if every candidate URL is
+     *     allowed and every descriptor (`2x`, `640w`) is valid, and written back normalized (`url descriptor, …`)
      * @param array<string, list<string>> $allowedUrlPrefixes Lowercase tag name (also in `$allowedTags`) => URL
      *     prefixes, e.g. `['img' => ['/images/']]`: URL attributes of these tags (`src`, `srcset`, `href`, …) are kept
      *     only if they also start with one of the prefixes (case-sensitive, after stripping surrounding ASCII
      *     whitespace) and contain no backslash and no `.`/`..` segment in the path after it. A prefix is a
      *     root-relative path (`/images/`, not `//`) or an `https://host/` URL, each ending with `/`
      *
-     * @throws InvalidArgumentException if the allowlist contains `script`, `style`, `template`, the attribute `style`,
-     *     event handlers (`on*`) or names that are not lowercase, or for an invalid URL prefix or a URL prefix of a tag
+     * @throws InvalidArgumentException if the allowlist contains `script`, `style`, `template`, `base`, `meta`, the
+     *     attributes
+     *     `style`, `srcdoc`, `http-equiv`, `archive`, event handlers (`on*`) or names that are not lowercase, or for an invalid URL prefix or a URL prefix of a tag
      *     that is not in the allowlist
      */
     public static function sanitize(string $html, array $allowedTags, array $allowedUrlPrefixes = []): string
@@ -248,8 +273,11 @@ final class HtmlSanitizer
      */
     private static function sanitizeAttributeValue(string $attributeName, string $value, ?array $urlPrefixes): ?string
     {
-        if ($attributeName === 'srcset') {
+        if (in_array(needle: $attributeName, haystack: HtmlSanitizer::SRCSET_ATTRIBUTES, strict: true)) {
             return HtmlSanitizer::sanitizeSrcset(srcset: $value, urlPrefixes: $urlPrefixes);
+        }
+        if (in_array(needle: $attributeName, haystack: HtmlSanitizer::URL_LIST_ATTRIBUTES, strict: true)) {
+            return HtmlSanitizer::sanitizeUrlList(urlList: $value, urlPrefixes: $urlPrefixes);
         }
         if (!in_array(needle: $attributeName, haystack: HtmlSanitizer::URL_ATTRIBUTES, strict: true)) {
             return $value;
@@ -301,6 +329,30 @@ final class HtmlSanitizer
         }
 
         return true;
+    }
+
+    /**
+     * @param list<string>|null $urlPrefixes
+     *
+     * @return string|null Normalized `url url …`; null if it is empty or a URL is not allowed
+     */
+    private static function sanitizeUrlList(string $urlList, ?array $urlPrefixes): ?string
+    {
+        $urls = preg_split(
+            pattern: '/[' . HtmlSanitizer::ASCII_WHITESPACE . ']+/',
+            subject: $urlList,
+            flags: PREG_SPLIT_NO_EMPTY,
+        );
+        if ($urls === false || $urls === []) {
+            return null;
+        }
+        foreach ($urls as $url) {
+            if (!HtmlSanitizer::isAllowedUrlWithPrefix(url: $url, urlPrefixes: $urlPrefixes)) {
+                return null;
+            }
+        }
+
+        return implode(separator: ' ', array: $urls);
     }
 
     /**

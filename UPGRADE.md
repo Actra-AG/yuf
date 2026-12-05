@@ -5,6 +5,22 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v4](docs/upgrade/v4.md), [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md),
 [v0](docs/upgrade/v0.md).
 
+## v9.3.0 (2026-12-05)
+
+### ⚠️ `HtmlSanitizer`: `base`, `meta`, `srcdoc`, `http-equiv` and `archive` refused in the allowlist
+
+Like `script` and `style`, these tags and attributes now throw an `InvalidArgumentException` in `allowedTags` of
+`HtmlSanitizer::sanitize()` / `HtmlText::fromSanitizedHtml()`: `base` changes the target of every relative URL, `meta`
+can redirect, and the content of the attributes (HTML, refresh URL, URL list of applets) cannot be checked. `base` and
+`meta` are always removed. Before: `['iframe' => ['src', 'srcdoc'], 'meta' => ['name']]`. After:
+`['iframe' => ['src']]`.
+
+- Fix: the sanitizer now also checks the URLs of `data`, `codebase`, `classid`, `longdesc`, `manifest`, `icon`,
+  `lowsrc`, `dynsrc`, `profile` and every URL of `ping` (scheme rule and `allowedUrlPrefixes`); `imagesrcset` is
+  checked like `srcset`. Before, these attributes were kept unchecked when a project allowed them.
+
+---
+
 ## v9.2.0 (2026-12-05)
 
 - `HtmlSanitizer::sanitize()` / `HtmlText::fromSanitizedHtml()` accept `srcset` in the allowlist: kept only if

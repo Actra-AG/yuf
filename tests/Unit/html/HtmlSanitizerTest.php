@@ -150,6 +150,84 @@ final class HtmlSanitizerTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string, array<string, list<string>>, string}>
+     */
+    public static function otherUrlAttributeProvider(): array
+    {
+        return [
+            'object data' => [
+                '<object data="javascript:alert(1)"></object><object data="/a.pdf"></object>',
+                ['object' => ['data']],
+                '<object></object><object data="/a.pdf"></object>',
+            ],
+            'object codebase and classid' => [
+                '<object codebase="javascript:alert(1)" classid="clsid:1234"></object>',
+                ['object' => ['codebase', 'classid']],
+                '<object></object>',
+            ],
+            'img longdesc, lowsrc and dynsrc' => [
+                '<img longdesc="javascript:alert(1)" lowsrc="data:image/gif;base64,R0lGODlh" dynsrc="vbscript:x" alt="a">',
+                ['img' => ['longdesc', 'lowsrc', 'dynsrc', 'alt']],
+                '<img alt="a">',
+            ],
+            'html manifest' => ['<div manifest="javascript:alert(1)">a</div>', ['div' => ['manifest']], '<div>a</div>'],
+            'menuitem icon' => ['<p icon="javascript:alert(1)">a</p>', ['p' => ['icon']], '<p>a</p>'],
+            'head profile' => ['<p profile="javascript:alert(1)">a</p>', ['p' => ['profile']], '<p>a</p>'],
+            'ping normalized' => [
+                '<a href="/a" ping=" /p1 	https://example.com/p2 ">x</a>',
+                ['a' => ['href', 'ping']],
+                '<a href="/a" ping="/p1 https://example.com/p2">x</a>',
+            ],
+            'ping with javascript URL' => [
+                '<a ping="/p1 javascript:alert(1)">x</a>',
+                ['a' => ['ping']],
+                '<a>x</a>',
+            ],
+            'ping empty' => ['<a ping=" ">x</a>', ['a' => ['ping']], '<a>x</a>'],
+            'link imagesrcset normalized' => [
+                '<p><link imagesrcset="/a.jpg 1x,/a@2x.jpg 2x"></p>',
+                ['p' => [], 'link' => ['imagesrcset']],
+                '<p><link imagesrcset="/a.jpg 1x, /a@2x.jpg 2x"></p>',
+            ],
+            'link imagesrcset with javascript URL' => [
+                '<p><link imagesrcset="/a.jpg 1x, javascript:alert(1) 2x"></p>',
+                ['p' => [], 'link' => ['imagesrcset']],
+                '<p><link></p>',
+            ],
+            'source srcset' => [
+                '<picture><source srcset="javascript:alert(1) 2x"><source srcset="/a.webp"></picture>',
+                ['picture' => [], 'source' => ['srcset']],
+                '<picture><source><source srcset="/a.webp"></picture>',
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, list<string>> $allowedTags
+     */
+    #[DataProvider('otherUrlAttributeProvider')]
+    public function testOtherUrlAttributes(string $html, array $allowedTags, string $expected): void
+    {
+        $once = HtmlSanitizer::sanitize(html: $html, allowedTags: $allowedTags);
+
+        $this->assertSame($expected, $once);
+        $this->assertSame($once, HtmlSanitizer::sanitize(html: $once, allowedTags: $allowedTags));
+    }
+
+    public function testUrlPrefixAppliesToOtherUrlAttributes(): void
+    {
+        $this->assertSame(
+            '<a href="/files/a.pdf" ping="/files/p">x</a><a>y</a><object data="/files/a.pdf"></object><object></object>',
+            HtmlSanitizer::sanitize(
+                html: '<a href="/files/a.pdf" ping="/files/p">x</a><a ping="/files/p https://evil.example/p">y</a>'
+                    . '<object data="/files/a.pdf"></object><object data="//evil.example/files/a.pdf"></object>',
+                allowedTags: ['a' => ['href', 'ping'], 'object' => ['data']],
+                allowedUrlPrefixes: ['a' => ['/files/'], 'object' => ['/files/']],
+            ),
+        );
+    }
+
+    /**
      * @return array<string, array{string, bool}>
      */
     public static function isAllowedUrlProvider(): array
@@ -417,7 +495,12 @@ final class HtmlSanitizerTest extends TestCase
             'script' => [['script' => []]],
             'style tag' => [['style' => []]],
             'template' => [['template' => []]],
+            'base' => [['base' => ['href']]],
+            'meta' => [['meta' => ['name', 'content']]],
             'style attribute' => [['p' => ['style']]],
+            'srcdoc' => [['iframe' => ['srcdoc']]],
+            'http-equiv' => [['p' => ['http-equiv', 'content']]],
+            'archive' => [['object' => ['archive']]],
             'event handler' => [['img' => ['onerror']]],
             'uppercase tag' => [['P' => []]],
             'uppercase attribute' => [['td' => ['COLSPAN']]],

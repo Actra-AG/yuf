@@ -53,12 +53,15 @@ test the truthiness; any other `against` is compared as string with strings, num
   and turns the line breaks into `<br>`; pass it with `addHtmlText()` (`HtmlReplacementCollection`, `HtmlDataObject`).
 - HTML from an external source (e.g. product texts of an API): `HtmlText::fromSanitizedHtml(html: $html)` keeps only
   `p`, `br`, `ul`, `ol`, `li`, `strong`, `b`, `em`, `i`, `sub`, `sup` and tables (with `colspan`/`rowspan`). Other
-  elements are unwrapped (their text is kept), `script`, `style` and `template` are removed with their content, all
-  other attributes are dropped. Pass your own allowlist with `allowedTags: ['a' => ['href'], 'p' => []]`; URL
-  attributes (`href`, `src`, …) keep only http, https, mailto, tel and relative URLs. `HtmlSanitizer::sanitize()`
+  elements are unwrapped (their text is kept), `script`, `style`, `template`, `base` and `meta` are removed with their
+  content, all other attributes are dropped. Pass your own allowlist with `allowedTags: ['a' => ['href'], 'p' => []]`;
+  URL attributes (`href`, `src`, `data`, `longdesc`, every URL of `ping`, …) keep only http, https, mailto, tel and
+  relative URLs. The tags `script`, `style`, `template`, `base`, `meta`, the attributes `style`, `srcdoc`,
+  `http-equiv`, `archive` and event handlers (`on*`) cannot be allowed (exception).
+  `HtmlSanitizer::sanitize()`
   returns the sanitized string (e.g. to store it); `HtmlSanitizer::isAllowedUrl(url: $url)` checks a single URL with
   the same rule (e.g. a link target entered in a form).
-- HTML of a rich-text editor (e.g. Quill) with images: allow `srcset` like any attribute
+- HTML of a rich-text editor (e.g. Quill) with images: allow `srcset` (and `imagesrcset`) like any attribute
   (`'img' => ['src', 'srcset', 'alt']`); it is kept only if every candidate URL is allowed and every descriptor (`2x`,
   `640w`) is valid, and written back normalized (`/a.jpg 1x, /a@2x.jpg 2x`). `allowedUrlPrefixes: ['img' =>
   ['/images/']]` also restricts the URL attributes of a tag (`src`, every `srcset` candidate, `href`, …) to URLs that
