@@ -52,12 +52,22 @@ final class HtmlText extends HtmlElement
      * @param string $html HTML from an external source (e.g. product texts of an API), reduced to the allowlist
      * @param array<string, list<string>> $allowedTags Lowercase tag name => allowed attribute names, see
      *     {@see HtmlSanitizer::sanitize()}
+     * @param array<string, list<string>> $allowedUrlPrefixes Lowercase tag name => URL prefixes that its URL
+     *     attributes must start with, e.g. `['img' => ['/images/']]`, see {@see HtmlSanitizer::sanitize()}
      */
     public static function fromSanitizedHtml(
         string $html,
         array $allowedTags = HtmlSanitizer::DEFAULT_ALLOWED_TAGS,
+        array $allowedUrlPrefixes = [],
     ): HtmlText {
-        return new HtmlText(content: HtmlSanitizer::sanitize(html: $html, allowedTags: $allowedTags), isHtml: true);
+        return new HtmlText(
+            content: HtmlSanitizer::sanitize(
+                html: $html,
+                allowedTags: $allowedTags,
+                allowedUrlPrefixes: $allowedUrlPrefixes,
+            ),
+            isHtml: true,
+        );
     }
 
     #[Override]

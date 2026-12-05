@@ -5,6 +5,16 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v4](docs/upgrade/v4.md), [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md),
 [v0](docs/upgrade/v0.md).
 
+## v9.2.0 (2026-12-05)
+
+- `HtmlSanitizer::sanitize()` / `HtmlText::fromSanitizedHtml()` accept `srcset` in the allowlist: kept only if
+  every candidate URL is allowed and every descriptor (`2x`, `640w`) is valid, written back normalized.
+- New argument `allowedUrlPrefixes:` (`['img' => ['/images/']]`): URL attributes of these tags (`src`, `srcset`,
+  `href`, …) are kept only if they also start with one of the prefixes (root-relative path or `https://` URL, each
+  ending with `/`), e.g. images of a rich-text editor only from the own upload path. Default `[]`: unchanged.
+
+---
+
 ## v9.1.1 (2026-12-04)
 
 - Fix: a form with more than one error showed its error list once per error (`DefaultFormRenderer`). It now shows one

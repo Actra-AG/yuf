@@ -58,6 +58,13 @@ test the truthiness; any other `against` is compared as string with strings, num
   attributes (`href`, `src`, …) keep only http, https, mailto, tel and relative URLs. `HtmlSanitizer::sanitize()`
   returns the sanitized string (e.g. to store it); `HtmlSanitizer::isAllowedUrl(url: $url)` checks a single URL with
   the same rule (e.g. a link target entered in a form).
+- HTML of a rich-text editor (e.g. Quill) with images: allow `srcset` like any attribute
+  (`'img' => ['src', 'srcset', 'alt']`); it is kept only if every candidate URL is allowed and every descriptor (`2x`,
+  `640w`) is valid, and written back normalized (`/a.jpg 1x, /a@2x.jpg 2x`). `allowedUrlPrefixes: ['img' =>
+  ['/images/']]` also restricts the URL attributes of a tag (`src`, every `srcset` candidate, `href`, …) to URLs that
+  start with one of the prefixes (a root-relative path or an `https://host/` URL, each ending with `/`); others, e.g.
+  external, protocol-relative (`//host/…`) or `data:` URLs, or paths with `..`, are dropped. Tags without an entry keep
+  the scheme rule only.
 - Language texts and non-`.html` snippets are output as they are.
 - Escaping is for HTML text and quoted attributes. Values in `<script>` or `<style>` are not escaped for these
   contexts: use `data-*` attributes or JSON prepared by the view.

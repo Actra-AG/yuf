@@ -226,6 +226,189 @@ final class HtmlSanitizerTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string, string}>
+     */
+    public static function srcsetProvider(): array
+    {
+        return [
+            'density descriptors normalized' => [
+                '<img src="/a.jpg" srcset="  /a.jpg   1x ,/a@2x.jpg 2x,/a@3x.jpg	1.5x ">',
+                '<img src="/a.jpg" srcset="/a.jpg 1x, /a@2x.jpg 2x, /a@3x.jpg 1.5x">',
+            ],
+            'width descriptors' => [
+                '<img srcset="/s.jpg 320w, https://example.com/l.jpg 1280w">',
+                '<img srcset="/s.jpg 320w, https://example.com/l.jpg 1280w">',
+            ],
+            'without descriptor' => ['<img srcset="/a.jpg">', '<img srcset="/a.jpg">'],
+            'trailing comma of a URL ends the candidate' => [
+                '<img srcset="/a.jpg,/b.jpg 2x">',
+                '<img srcset="/a.jpg,/b.jpg 2x">',
+            ],
+            'comma after URL without descriptor' => ['<img srcset="/a.jpg, /b.jpg 2x">', '<img srcset="/a.jpg, /b.jpg 2x">'],
+            'entities decoded and escaped' => ['<img srcset="/a.jpg?x=1&amp;y=2 2x">', '<img srcset="/a.jpg?x=1&amp;y=2 2x">'],
+            'javascript candidate' => ['<img srcset="/a.jpg 1x, javascript:alert(1) 2x">', '<img>'],
+            'data candidate' => ['<img srcset="data:image/gif;base64,R0lGODlhAQABAAAAACw= 2x">', '<img>'],
+            'javascript with entities' => ['<img srcset="&#106;avascript&#58;alert(1) 2x">', '<img>'],
+            'invalid descriptor' => ['<img srcset="/a.jpg 2">', '<img>'],
+            'two descriptors' => ['<img srcset="/a.jpg 2x 100w">', '<img>'],
+            'zero width' => ['<img srcset="/a.jpg 0w">', '<img>'],
+            'zero density' => ['<img srcset="/a.jpg 0x">', '<img>'],
+            'negative density' => ['<img srcset="/a.jpg -1x">', '<img>'],
+            'height descriptor' => ['<img srcset="/a.jpg 100h">', '<img>'],
+            'descriptor with parentheses' => ['<img srcset="/a.jpg (2x)">', '<img>'],
+            'empty candidate' => ['<img srcset="/a.jpg 1x, , /b.jpg 2x">', '<img>'],
+            'leading comma' => ['<img srcset=", /a.jpg 1x">', '<img>'],
+            'trailing comma' => ['<img srcset="/a.jpg 1x,">', '<img>'],
+            'double comma after URL' => ['<img srcset="/a.jpg,, /b.jpg 2x">', '<img>'],
+            'empty' => ['<img srcset="">', '<img>'],
+            'whitespace only' => ['<img srcset=" ">', '<img>'],
+        ];
+    }
+
+    #[DataProvider('srcsetProvider')]
+    public function testSrcset(string $html, string $expected): void
+    {
+        $once = HtmlSanitizer::sanitize(html: $html, allowedTags: ['img' => ['src', 'srcset']]);
+
+        $this->assertSame($expected, $once);
+        $this->assertSame($once, HtmlSanitizer::sanitize(html: $once, allowedTags: ['img' => ['src', 'srcset']]));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function urlPrefixProvider(): array
+    {
+        return [
+            'own upload path' => ['/images/a.jpg', true],
+            'subdirectory and query' => ['/images/2026/a.jpg?v=2#x', true],
+            'surrounding whitespace' => ["\t /images/a.jpg \n", true],
+            'dots in a file name' => ['/images/a..b.jpg', true],
+            'absolute prefix' => ['https://cdn.example.com/media/a.jpg', true],
+            'external' => ['https://evil.example/x.gif', false],
+            'protocol-relative' => ['//evil.example/images/x.gif', false],
+            'protocol-relative with whitespace' => [' //evil.example/images/x.gif', false],
+            'data' => ['data:image/gif;base64,R0lGODlhAQABAAAAACw=', false],
+            'javascript' => ['javascript:alert(1)', false],
+            'path relative' => ['images/x.jpg', false],
+            'similar directory' => ['/images-evil/x.gif', false],
+            'directory without slash' => ['/images', false],
+            'leading control character' => ["\x0E/images/x.jpg", false],
+            'backslash' => ['/\\evil.example/images/x.gif', false],
+            'backslash after prefix' => ['/images/..\\x.gif', false],
+            'dot segments' => ['/images/../admin/x.gif', false],
+            'single dot segment' => ['/images/./x.gif', false],
+            'encoded dot segments' => ['/images/%2e%2E/x.gif', false],
+            'dot segments with tab' => ["/images/.\t./x.gif", false],
+            'encoded slashes' => ['%2F%2Fevil.example/images/x.gif', false],
+            'entity encoded slashes' => ['&#47;&#47;evil.example/images/x.gif', false],
+            'uppercase' => ['/IMAGES/a.jpg', false],
+            'absolute prefix with other host' => ['https://cdn.example.com.evil.example/media/a.jpg', false],
+            'absolute prefix over http' => ['http://cdn.example.com/media/a.jpg', false],
+        ];
+    }
+
+    #[DataProvider('urlPrefixProvider')]
+    public function testUrlPrefixForSrc(string $url, bool $isKept): void
+    {
+        $html = '<img src="' . str_replace(search: '"', replace: '&quot;', subject: $url) . '">';
+        $sanitized = HtmlSanitizer::sanitize(
+            html: $html,
+            allowedTags: ['img' => ['src']],
+            allowedUrlPrefixes: ['img' => ['/images/', 'https://cdn.example.com/media/']],
+        );
+
+        $this->assertSame($isKept, $sanitized !== '<img>', $sanitized);
+    }
+
+    #[DataProvider('urlPrefixProvider')]
+    public function testUrlPrefixForEachSrcsetCandidate(string $url, bool $isKept): void
+    {
+        $srcset = '/images/a.jpg 1x, ' . trim(string: $url, characters: "\t\n ") . ' 2x';
+        $html = '<img srcset="' . str_replace(search: '"', replace: '&quot;', subject: $srcset) . '">';
+        $sanitized = HtmlSanitizer::sanitize(
+            html: $html,
+            allowedTags: ['img' => ['srcset']],
+            allowedUrlPrefixes: ['img' => ['/images/', 'https://cdn.example.com/media/']],
+        );
+
+        $this->assertSame($isKept, $sanitized !== '<img>', $sanitized);
+    }
+
+    public function testUrlPrefixKeepsAttributeUnchanged(): void
+    {
+        $this->assertSame(
+            '<p><img src=" /images/a.jpg" srcset="/images/a.jpg 1x, /images/a@2x.jpg 2x" alt="A"></p>',
+            HtmlSanitizer::sanitize(
+                html: '<p><img src=" /images/a.jpg" srcset="/images/a.jpg 1x,/images/a@2x.jpg 2x" alt="A"></p>',
+                allowedTags: ['p' => [], 'img' => ['src', 'srcset', 'alt']],
+                allowedUrlPrefixes: ['img' => ['/images/']],
+            ),
+        );
+    }
+
+    public function testUrlPrefixAppliesOnlyToTagsInMap(): void
+    {
+        $this->assertSame(
+            '<a href="https://example.com/">x</a><img>',
+            HtmlSanitizer::sanitize(
+                html: '<a href="https://example.com/">x</a><img src="https://example.com/x.gif">',
+                allowedTags: ['a' => ['href'], 'img' => ['src']],
+                allowedUrlPrefixes: ['img' => ['/images/']],
+            ),
+        );
+    }
+
+    public function testUrlPrefixAppliesToHref(): void
+    {
+        $this->assertSame(
+            '<a href="/images/a.pdf">x</a><a>y</a>',
+            HtmlSanitizer::sanitize(
+                html: '<a href="/images/a.pdf">x</a><a href="https://example.com/">y</a>',
+                allowedTags: ['a' => ['href']],
+                allowedUrlPrefixes: ['a' => ['/images/']],
+            ),
+        );
+    }
+
+    /**
+     * @return array<string, array{array<string, list<string>>}>
+     */
+    public static function invalidUrlPrefixProvider(): array
+    {
+        return [
+            'tag not in allowlist' => [['a' => ['/images/']]],
+            'uppercase tag' => [['IMG' => ['/images/']]],
+            'no prefixes' => [['img' => []]],
+            'empty prefix' => [['img' => ['']]],
+            'root' => [['img' => ['/']]],
+            'protocol-relative' => [['img' => ['//cdn.example.com/']]],
+            'without trailing slash' => [['img' => ['/images']]],
+            'path relative' => [['img' => ['images/']]],
+            'whitespace' => [['img' => [' /images/']]],
+            'control character' => [['img' => ["/ima\x0Eges/"]]],
+            'backslash' => [['img' => ['/images\\']]],
+            'query' => [['img' => ['/images/?a=/']]],
+            'http' => [['img' => ['http://cdn.example.com/']]],
+            'https without path' => [['img' => ['https://cdn.example.com']]],
+            'https without host' => [['img' => ['https:///images/']]],
+            'https with user' => [['img' => ['https://user@cdn.example.com/']]],
+            'javascript' => [['img' => ['javascript:alert(1)//']]],
+        ];
+    }
+
+    /**
+     * @param array<string, list<string>> $allowedUrlPrefixes
+     */
+    #[DataProvider('invalidUrlPrefixProvider')]
+    public function testInvalidUrlPrefixThrows(array $allowedUrlPrefixes): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        HtmlSanitizer::sanitize(html: 'a', allowedTags: ['img' => ['src']], allowedUrlPrefixes: $allowedUrlPrefixes);
+    }
+
+    /**
      * @return array<string, array{array<string, list<string>>}>
      */
     public static function invalidAllowlistProvider(): array
@@ -236,7 +419,6 @@ final class HtmlSanitizerTest extends TestCase
             'template' => [['template' => []]],
             'style attribute' => [['p' => ['style']]],
             'event handler' => [['img' => ['onerror']]],
-            'srcset' => [['img' => ['srcset']]],
             'uppercase tag' => [['P' => []]],
             'uppercase attribute' => [['td' => ['COLSPAN']]],
             'namespaced attribute' => [['a' => ['xlink:href']]],
