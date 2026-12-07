@@ -67,6 +67,33 @@ groups, a view sets the full path; the file group of the request is not added, a
 $htmlDocument->useContentFile(filePath: __DIR__ . '/../html/confirmation.html');
 ```
 
+### Services of the project
+
+Views get the databases with `$this->repositories()` ([database.md](database.md#databases-of-the-project)) and the
+other services of the project (mailer, settings, upload storage, …) with `$this->projectContext()`: an own class of
+the project, set once in the front controller. Views need no constructor for them.
+
+```php
+// public/index.php
+App::fromEnvironment(…)
+    ->withProjectContext(projectContext: new ProjectContext(mailer: $app->getSmtpMailer(), …))
+
+// the base view of the project narrows the type once
+#[Override]
+protected function projectContext(): ProjectContext
+{
+    $projectContext = parent::projectContext();
+    if (!$projectContext instanceof ProjectContext) {
+        throw new LogicException(message: 'Set App::withProjectContext(projectContext: new ProjectContext(…)).');
+    }
+
+    return $projectContext;
+}
+```
+
+A service that needs the request (e.g. the session) is a method of the project context that takes the
+`ViewContext`. Tests pass the project context to `ViewTestClient` (`projectContext:`).
+
 ### Navigation per request
 
 A navigation is a `NavigationItemCollection` of `NavigationItem`s (`has(navKey:)` tells whether a level has a key).
@@ -196,7 +223,16 @@ $inputParameters->add(inputParameter: new InputParameter(name: 'title', source: 
 ## Path variables
 
 A file name like `subscription-42.html` is split at `-` into path variables (`0` → `subscription`, `1` → `42`); the
-view allows them with `maxAllowedPathVars`. This gives readable URLs for dynamic items without a query string:
+view allows them with a class constant (a request with more path variables is a 404):
+
+```php
+final class subscription extends FrontendView
+{
+    protected const int MAX_ALLOWED_PATH_VARS = 1; // subscription-42.html
+}
+```
+
+The constant is typed: a string or another type stops the class from loading. This gives readable URLs for dynamic items without a query string:
 `news-today.html`, `news-fire_in_town.html` and `news-2026_10_29.html` are all handled by the view `news`, which reads
 the item from path variable 1. `getPathVar()` returns the untyped `?string`. The typed getters of
 `BaseView` throw a `NotFoundException` (404) for a wrong URL instead of turning it into ID `0`:

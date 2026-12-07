@@ -34,7 +34,8 @@ use LogicException;
  * route, the language and the login of this request.
  *
  * The repositories (databases) of the project are set once for all requests (`App::withRepositories()`); views read
- * them with `BaseView::repositories()`.
+ * them with `BaseView::repositories()`. The same holds for the project context (`App::withProjectContext()`,
+ * `BaseView::projectContext()`): the services of the project for its views.
  */
 final class ViewContext
 {
@@ -61,7 +62,20 @@ final class ViewContext
         public readonly ResponseSender $responseSender = new NativeResponseSender(),
         private readonly ?Closure $navigationProvider = null,
         private readonly ?Repositories $repositories = null,
+        private readonly ?object $projectContext = null,
     ) {}
+
+    /**
+     * The project context of `App::withProjectContext()` (`Core::prepareHttpResponse()`)
+     *
+     * @throws LogicException if none is set
+     */
+    public function getProjectContext(): object
+    {
+        return $this->projectContext ?? throw new LogicException(
+            message: 'No project context is set: add it with App::withProjectContext().',
+        );
+    }
 
     /**
      * The repositories of `App::withRepositories()` (`Core::prepareHttpResponse()`)

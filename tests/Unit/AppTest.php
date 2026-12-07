@@ -31,6 +31,7 @@ use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\exception\NotFoundException;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\security\CrossSiteRequestRefusedException;
+use actra\yuf\security\RateLimit;
 use actra\yuf\session\FileSessionHandler;
 use actra\yuf\session\SameSiteModeEnum;
 use actra\yuf\session\SessionPreferredLanguage;
@@ -46,6 +47,7 @@ use actra\yuf\tests\Double\core\TestView;
 use actra\yuf\tests\Double\db\SqliteRepositories;
 use actra\yuf\tests\Double\session\NonStartingSessionHandler;
 use actra\yuf\tests\Double\template\NamedTag;
+use ArrayObject;
 use Closure;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -53,6 +55,7 @@ use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use UnexpectedValueException;
 
 /**
  * Builds `App` with `fromCore()` around a `Core` of temporary directories. Not covered: `App::fromEnvironment()`
@@ -156,6 +159,33 @@ final class AppTest extends TestCase
             ->prepare();
 
         $this->assertSame(SqliteRepositories::class, $httpResponse->getContentString());
+    }
+
+    public function testViewTakesThePathVarsOfItsConstant(): void
+    {
+        $httpResponse = $this->createApp(uri: '/pathvarsone-5.html')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->prepare();
+
+        $this->assertSame('5', $httpResponse->getContentString());
+    }
+
+    public function testMorePathVarsThanTheConstantAllowsAreNotFound(): void
+    {
+        $this->expectException(NotFoundException::class);
+        $this->createApp(uri: '/pathvarsone-5-6.html')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->prepare();
+    }
+
+    public function testViewsGetTheProjectContext(): void
+    {
+        $httpResponse = $this->createApp(uri: '/projectcontextclass.html')
+            ->withProjectContext(projectContext: new ArrayObject())
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->prepare();
+
+        $this->assertSame(ArrayObject::class, $httpResponse->getContentString());
     }
 
     public function testRepositoriesAreTheSameForTheProjectAndTheViews(): void
@@ -791,6 +821,89 @@ final class AppTest extends TestCase
 
         $this->assertInstanceOf(FileSessionHandler::class, $app->core->sessionHandler);
         $this->assertNotNull($app->core->session);
+    }
+
+    public function testRateLimiterCountsInTheCacheDirectoryWithTheSecretOfTheEnvironment(): void
+    {
+        $app = App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(
+                    values: ['rateLimit.secret' => str_repeat(string: 's', times: 32)],
+                ),
+                httpRequest: HttpRequestFactory::create(uri: '/'),
+            ),
+        );
+        $limit = new RateLimit(maxHits: 1, windowSeconds: 60);
+
+        $this->assertTrue($app->getRateLimiter()->consume('login:1', $limit)->isAllowed);
+        // A second limiter of the same App shares the counters
+        $this->assertFalse($app->getRateLimiter()->consume('login:1', $limit)->isAllowed);
+        $this->assertDirectoryExists($app->core->cacheDirectory . 'rateLimit');
+    }
+
+    public function testSmtpMailerIsCreatedFromTheEnvironment(): void
+    {
+        $app = App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(values: [
+                    'mailer.hostname' => 'mail.example.com',
+                    'mailer.username' => 'user',
+                    'mailer.password' => 'secret',
+                    'mailer.encryption' => 'implicit_tls',
+                    'mailer.port' => 465,
+                ]),
+                httpRequest: HttpRequestFactory::create(uri: '/'),
+            ),
+        );
+
+        $this->assertNotSame($app->getSmtpMailer(), $app->getSmtpMailer());
+    }
+
+    public function testSmtpMailerRefusesAnUnknownEncryption(): void
+    {
+        $app = App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(values: [
+                    'mailer.hostname' => 'mail.example.com',
+                    'mailer.username' => 'user',
+                    'mailer.password' => 'secret',
+                    'mailer.encryption' => 'tls',
+                    'mailer.port' => 465,
+                ]),
+                httpRequest: HttpRequestFactory::create(uri: '/'),
+            ),
+        );
+
+        $this->expectException(UnexpectedValueException::class);
+        $app->getSmtpMailer();
+    }
+
+    public function testSmtpMailerNeedsTheSettingsOfTheEnvironment(): void
+    {
+        $app = App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(values: ['mailer.hostname' => 'mail.example.com']),
+                httpRequest: HttpRequestFactory::create(uri: '/'),
+            ),
+        );
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessageIs('The environment settings miss "mailer.username" (string).');
+        $app->getSmtpMailer();
+    }
+
+    public function testRateLimiterNeedsTheSecretOfTheEnvironment(): void
+    {
+        $app = App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(values: []),
+                httpRequest: HttpRequestFactory::create(uri: '/'),
+            ),
+        );
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessageIs('The environment settings miss "rateLimit.secret" (string).');
+        $app->getRateLimiter();
     }
 
     public function testGetLoggerIsTheLoggerOfWithLogger(): void

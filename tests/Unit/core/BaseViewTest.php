@@ -24,6 +24,7 @@ use actra\yuf\exception\NotFoundException;
 use actra\yuf\tests\Double\auth\TestAuthUser;
 use actra\yuf\tests\Double\core\ConfigurableTestView;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
+use actra\yuf\tests\Double\core\TwoPathVarsTestView;
 use actra\yuf\tests\Double\core\ViewContextFactory;
 use actra\yuf\tests\Double\session\NonStartingSessionHandler;
 use LogicException;
@@ -63,7 +64,7 @@ final class BaseViewTest extends TestCase
             ipWhitelist: ['10.0.0.1', '192.168.1.0/24'],
         );
 
-        $this->assertSame(0, $view->maxAllowedPathVars);
+        $this->assertSame(0, $view->getMaxAllowedPathVars());
     }
 
     public function testIpAddressNotInWhitelistThrows(): void
@@ -83,7 +84,7 @@ final class BaseViewTest extends TestCase
             ipWhitelist: [],
         );
 
-        $this->assertSame(0, $view->maxAllowedPathVars);
+        $this->assertSame(0, $view->getMaxAllowedPathVars());
     }
 
     public function testRequiredAccessRightsWithoutUserThrow(): void
@@ -140,14 +141,14 @@ final class BaseViewTest extends TestCase
             requiredAccessRights: AccessRightCollection::createFromStringArray(input: ['admin', 'editor']),
         );
 
-        $this->assertSame(0, $view->maxAllowedPathVars);
+        $this->assertSame(0, $view->getMaxAllowedPathVars());
     }
 
-    public function testMaxAllowedPathVarsIsKept(): void
+    public function testMaxAllowedPathVarsIsTheConstantOfTheViewClass(): void
     {
-        $view = new ConfigurableTestView(context: ViewContextFactory::create(), maxAllowedPathVars: 2);
+        $view = new TwoPathVarsTestView(context: ViewContextFactory::create());
 
-        $this->assertSame(2, $view->maxAllowedPathVars);
+        $this->assertSame(2, $view->getMaxAllowedPathVars());
     }
 
     public function testPathVars(): void
@@ -448,7 +449,7 @@ final class BaseViewTest extends TestCase
 
         $view = $this->createViewWithInput(source: $source, query: $query, post: $post, isRequired: true);
 
-        $this->assertSame(0, $view->maxAllowedPathVars);
+        $this->assertSame(0, $view->getMaxAllowedPathVars());
     }
 
     public function testJsonRequestBodyIsReadFromTheRequest(): void

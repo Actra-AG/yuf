@@ -111,6 +111,7 @@ final class ContentHandler
      * @param ?Closure(ViewContext): NavigationItemCollection $navigationProvider Builds the navigation of the request
      *                                                                            (`ViewContext::getNavigation()`)
      * @param ?Repositories $repositories The databases of the project (`ViewContext::getRepositories()`)
+     * @param ?object $projectContext The services of the project (`ViewContext::getProjectContext()`)
      *
      * @throws LogicException if called twice
      */
@@ -128,6 +129,7 @@ final class ContentHandler
         ResponseSender $responseSender,
         ?Closure $navigationProvider = null,
         ?Repositories $repositories = null,
+        ?object $projectContext = null,
     ): void {
         if ($this->isProcessed) {
             throw new LogicException(message: 'The request is already processed.');
@@ -175,6 +177,7 @@ final class ContentHandler
                 responseSender: $responseSender,
                 navigationProvider: $navigationProvider,
                 repositories: $repositories,
+                projectContext: $projectContext,
             );
             $view = ($route->viewFactory ?? new ClassNameViewFactory())->createView(context: $context);
             if ($view === null) {
@@ -182,7 +185,7 @@ final class ContentHandler
                     throw new NotFoundException();
                 }
             } else {
-                if ($context->pathVars->get(nr: ($view->maxAllowedPathVars + 1)) !== null) {
+                if ($context->pathVars->get(nr: ($view->getMaxAllowedPathVars() + 1)) !== null) {
                     throw new NotFoundException();
                 }
                 if (!$this->hasContent()) {

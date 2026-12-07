@@ -331,6 +331,8 @@ final class Core
      *                                        switched off
      * @param ?Repositories $repositories The databases of the project; views read them with
      *                                        `BaseView::repositories()`. `null`: none
+     * @param ?object $projectContext The services of the project for its views; views read it with
+     *                                        `BaseView::projectContext()`. `null`: none
      *
      * @throws InvalidArgumentException for an invalid template tag name
      * @throws LogicException if called twice, without a route, for a route without default content type or for a
@@ -347,6 +349,7 @@ final class Core
         ?RequestLanguageProvider $requestLanguageProvider = null,
         ?HostPolicy $hostPolicy = null,
         ?Repositories $repositories = null,
+        ?object $projectContext = null,
     ): HttpResponse {
         if ($this->httpResponse !== null) {
             throw new LogicException(message: 'The HttpResponse is already prepared');
@@ -463,6 +466,7 @@ final class Core
             responseSender: $this->responseSender,
             navigationProvider: $navigationProvider,
             repositories: $repositories,
+            projectContext: $projectContext,
         );
         // Release the lock of the session before the response is built and sent: parallel requests of the user go on
         if ($this->sessionHandler !== null && $this->sessionHandler->isStarted()) {

@@ -37,7 +37,6 @@ final class ConfigurableTestView extends BaseView
         ?AuthUser $authUser = null,
         ?AccessRightCollection $requiredAccessRights = null,
         ?InputParameterCollection $inputParameterCollection = null,
-        int $maxAllowedPathVars = 0,
     ) {
         parent::__construct(
             context: $context,
@@ -46,7 +45,6 @@ final class ConfigurableTestView extends BaseView
             authUser: $authUser,
             requiredAccessRights: $requiredAccessRights ?? AccessRightCollection::createEmpty(),
             inputParameterCollection: $inputParameterCollection ?? new InputParameterCollection(),
-            maxAllowedPathVars: $maxAllowedPathVars,
         );
     }
 
@@ -58,6 +56,11 @@ final class ConfigurableTestView extends BaseView
     public function callRepositories(): Repositories
     {
         return $this->repositories();
+    }
+
+    public function callProjectContext(): object
+    {
+        return $this->projectContext();
     }
 
     public function callGetPathVar(int $nr): ?string

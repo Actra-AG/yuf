@@ -23,6 +23,16 @@ authenticates with the method that the server announces in its `AUTH` line:
 - `authMethod:` (`SmtpAuthMethodEnum::LOGIN`, `PLAIN`, `XOAUTH2`) fixes the method; the delivery aborts with a
   `MailerException` if the server does not announce it.
 
+With `App`, `$app->getSmtpMailer()` creates it from `.env.php` (password login):
+
+```php
+'mailer.hostname' => 'smtp.example.com',
+'mailer.username' => 'noreply@example.com',
+'mailer.password' => '…',
+'mailer.encryption' => 'starttls', // implicit_tls (port 465) or none (only a server on the same host)
+'mailer.port' => 587,
+```
+
 ```php
 $mailer = new SmtpMailer(
     serverAddress: '192.0.2.1',

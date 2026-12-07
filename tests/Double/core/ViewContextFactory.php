@@ -56,6 +56,7 @@ final class ViewContextFactory
         string $documentRoot = '/tmp/public/',
         ?Language $requestLanguage = null,
         ?Repositories $repositories = null,
+        ?object $projectContext = null,
     ): ViewContext {
         $httpRequest ??= HttpRequestFactory::create();
         $localeHandler = new LocaleHandler(
@@ -93,6 +94,7 @@ final class ViewContextFactory
             responseSender: $responseSender ?? new RecordingResponseSender(),
             navigationProvider: $navigationProvider,
             repositories: $repositories,
+            projectContext: $projectContext,
         );
     }
 }

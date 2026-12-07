@@ -75,6 +75,7 @@ final class ViewTestClient
      * @param string $remoteAddress The IP address of the visitor
      * @param ?Repositories $repositories The repositories of the views (`BaseView::repositories()`), e.g. a test class
      *     that extends `Repositories` with an SQLite database (`createDb()`); `null`: none
+     * @param ?object $projectContext The project context of the views (`BaseView::projectContext()`); `null`: none
      */
     public function __construct(
         private readonly string $viewDirectory,
@@ -92,6 +93,7 @@ final class ViewTestClient
         private readonly string $remoteAddress = '192.0.2.1',
         private readonly MailDomainResolver $mailDomainResolver = new AcceptingMailDomainResolver(),
         private readonly ?Repositories $repositories = null,
+        private readonly ?object $projectContext = null,
     ) {
         $this->session = new Session(storage: new ArraySessionStorage());
         $this->documentRoot = $documentRoot ?? $templateBaseDirectory;
@@ -184,6 +186,7 @@ final class ViewTestClient
                 robots: 'noindex, nofollow',
                 responseSender: $responseSender,
                 repositories: $this->repositories,
+                projectContext: $this->projectContext,
             );
         } catch (ResponseSentException) {
             // The view ended the script with a response
@@ -253,6 +256,7 @@ final class ViewTestClient
             documentRoot: $this->documentRoot,
             responseSender: $responseSender,
             repositories: $this->repositories,
+            projectContext: $this->projectContext,
         );
     }
 

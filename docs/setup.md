@@ -33,7 +33,7 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   - `fileExtension: HtmlFileExtensionEnum::NONE` serves paths without extension (`/about`), e.g. to keep the URLs of a
     site taken over from another system; `.html` is then a 404. Prefer the default `.html`.
   - A `-` in the file name always separates path variables ([views.md](views.md#path-variables)): `/about-us` is the
-    page `about` with the variable `us`, so a view must allow it (`maxAllowedPathVars`) or the request is a 404.
+    page `about` with the variable `us`, so a view must allow it (`MAX_ALLOWED_PATH_VARS`) or the request is a 404.
 - `withFileRoute()`: CSV, PDF, JSON and other files, only with the extension of the content type.
 - `withJsonRoute()`: JSON at paths without extension (`/api/v1/domains`: REST API, webhooks, cron calls); a path with
   extension is a 404.
@@ -49,6 +49,13 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   ([session-and-login.md](session-and-login.md#session-cookie-and-links-from-other-sites)).
 - `withCsp()`, `withoutSession()`, `withSessionHandler()`, `withLogger()`, `withLoginTarget()`, `withTemplateTags()`,
   `withNavigation()`, `withExceptionHandler()`: the arguments of `Core::prepareHttpResponse()`.
+- `withProjectContext(projectContext: new ProjectContext(…))`: the services of the project for its views
+  (`$this->projectContext()`, [views.md](views.md#services-of-the-project)); views need no constructor argument and
+  the view factories no `create` closure for it.
+- `getSmtpMailer()`: an `SmtpMailer` from `mailer.hostname`, `mailer.username`, `mailer.password`,
+  `mailer.encryption` and `mailer.port` of `.env.php` ([mail.md](mail.md)); create it once and pass it on.
+- `getRateLimiter()`: the `RateLimiter` of the project (`<cacheDirectory>rateLimit/`, `rateLimit.secret` of
+  `.env.php`), for the backend login, public forms and own limits ([rate-limiting.md](rate-limiting.md)).
 - `withRepositories()`: the databases of `.env.php` for the views (`$this->repositories()->db(name: 'main')`);
   `withRepositories(class: ProjectRepositories::class)` with an own class
   ([database.md](database.md#databases-of-the-project)).

@@ -29,7 +29,10 @@ use actra\yuf\db\Repositories;
 use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\mailer\AbstractMailer;
+use actra\yuf\mailer\SmtpEncryptionEnum;
+use actra\yuf\mailer\SmtpMailer;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\security\RateLimiter;
 use actra\yuf\session\AbstractSessionHandler;
 use actra\yuf\session\SessionSettings;
 use actra\yuf\template\tag\TemplateTag;
@@ -78,6 +81,7 @@ final readonly class App
         private ?HostPolicy $hostPolicy = null,
         private bool $requiresStrictContextByDefault = false,
         private ?Repositories $repositories = null,
+        private ?object $projectContext = null,
     ) {}
 
     /**
@@ -524,6 +528,72 @@ final readonly class App
     }
 
     /**
+     * The services of the project for its views (an own class, e.g. `ProjectContext` with the mailer, the settings,
+     * …); views read it with `BaseView::projectContext()`, narrowed once in the base view of the project:
+     *
+     * ```php
+     * #[Override]
+     * protected function projectContext(): ProjectContext
+     * {
+     *     $projectContext = parent::projectContext();
+     *     if (!$projectContext instanceof ProjectContext) {
+     *         throw new LogicException(message: 'Set App::withProjectContext(projectContext: new ProjectContext(…)).');
+     *     }
+     *
+     *     return $projectContext;
+     * }
+     * ```
+     *
+     * Views need no constructor argument and the view factories no `create` closure for it.
+     */
+    public function withProjectContext(object $projectContext): App
+    {
+        return clone($this, ['projectContext' => $projectContext]);
+    }
+
+    /**
+     * An `SmtpMailer` with the keys `mailer.hostname`, `mailer.username`, `mailer.password`, `mailer.encryption`
+     * (`starttls`, `implicit_tls` or `none`, see `SmtpEncryptionEnum`) and `mailer.port` (int) of `.env.php`. Each call
+     * creates a new mailer: create it once and pass it on (backend, `withFileLogger()`, the project's own mails).
+     *
+     * @throws UnexpectedValueException if a key is missing, has the wrong type or an unknown encryption
+     * @throws InvalidArgumentException for `none` with a user name and a server on another host
+     */
+    public function getSmtpMailer(Clock $clock = new SystemClock()): SmtpMailer
+    {
+        $environment = $this->core->environmentSettings;
+
+        return new SmtpMailer(
+            serverAddress: $this->core->httpRequest->getServerAddress(),
+            hostName: $environment->getString(key: 'mailer.hostname'),
+            smtpUserName: $environment->getString(key: 'mailer.username'),
+            smtpPassword: $environment->getString(key: 'mailer.password'),
+            serverNameCache: $this->core->fileCache,
+            clock: $clock,
+            encryption: $environment->getEnum(key: 'mailer.encryption', enumClass: SmtpEncryptionEnum::class),
+            port: $environment->getInt(key: 'mailer.port'),
+        );
+    }
+
+    /**
+     * The rate limiter of the project: files in `<cacheDirectory>rateLimit/` (not served; deployments must keep it),
+     * keys signed with `rateLimit.secret` of `.env.php` (at least 32 bytes). For the
+     * login of a backend (`LoginRateLimit`), public forms (`FormRateLimit`) and own limits (see
+     * `docs/rate-limiting.md`). One limiter serves all of them: their keys have different prefixes.
+     *
+     * @throws UnexpectedValueException if `rateLimit.secret` is missing or no string
+     * @throws InvalidArgumentException if the secret is shorter than 32 bytes
+     */
+    public function getRateLimiter(Clock $clock = new SystemClock()): RateLimiter
+    {
+        return new RateLimiter(
+            directory: $this->core->cacheDirectory . 'rateLimit',
+            secret: $this->core->environmentSettings->getString(key: 'rateLimit.secret'),
+            clock: $clock,
+        );
+    }
+
+    /**
      * The repositories of `withRepositories()`, for the project's own setup that needs the same connections (e.g. the
      * `connectDb` of a backend), so a database is opened once per request.
      *
@@ -612,6 +682,7 @@ final readonly class App
             requestLanguageProvider: $app->requestLanguageProvider,
             hostPolicy: $app->hostPolicy,
             repositories: $app->repositories,
+            projectContext: $app->projectContext,
         );
     }
 

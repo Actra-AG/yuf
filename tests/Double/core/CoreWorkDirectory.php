@@ -48,11 +48,13 @@ final class CoreWorkDirectory
 
     /**
      * @param list<string> $allowedDomains
+     * @param array<string, mixed> $values The own keys of the environment file
      */
     public function createSettings(
         int $copyrightYear = 2020,
         array $allowedDomains = ['example.com'],
         bool $debug = false,
+        array $values = ['mailer.hostname' => 'mail.example.com'],
     ): CoreSettings {
         return new CoreSettings(
             environmentSettings: new EnvironmentSettings(
@@ -62,7 +64,7 @@ final class CoreWorkDirectory
                 logEmailRecipient: '',
                 debug: $debug,
                 robots: 'noindex',
-                values: ['mailer.hostname' => 'mail.example.com'],
+                values: $values,
             ),
             copyrightYear: $copyrightYear,
             documentRoot: $this->baseDirectory . 'public' . DIRECTORY_SEPARATOR,

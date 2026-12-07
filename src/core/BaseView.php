@@ -29,10 +29,14 @@ use Throwable;
 
 /**
  * Extension point: every view of a project extends it (abstract; the constructor is protected, a view passes its
- * view group, IP whitelist, access rights and input parameters).
+ * view group, IP whitelist, access rights and input parameters). A view that takes path vars (`event-1.html`) sets
+ * `protected const int MAX_ALLOWED_PATH_VARS = 1;`; more path vars than allowed are a 404.
  */
 abstract class BaseView
 {
+    /** How many path vars the view takes (`event-1.html`: 1); a request with more is a 404 */
+    protected const int MAX_ALLOWED_PATH_VARS = 0;
+
     /**
      * @param array<string> $ipWhitelist IP addresses and ranges the view may be called from (see
      *     `IpValidator::isInWhitelist()`), empty for all
@@ -44,7 +48,6 @@ abstract class BaseView
         ?AuthUser $authUser,
         AccessRightCollection $requiredAccessRights,
         private readonly InputParameterCollection $inputParameterCollection,
-        public readonly int $maxAllowedPathVars = 0,
     ) {
         $viewGroup = $context->route->viewGroup;
         if ($viewGroup !== $requiredViewGroupName) {
@@ -120,6 +123,12 @@ abstract class BaseView
             InputSourceEnum::QUERY => $httpRequest->getQueryArray(name: $inputParameter->name),
             InputSourceEnum::POST => $httpRequest->getPostArray(name: $inputParameter->name),
         };
+    }
+
+    /** `MAX_ALLOWED_PATH_VARS` of the view class */
+    final public function getMaxAllowedPathVars(): int
+    {
+        return static::MAX_ALLOWED_PATH_VARS;
     }
 
     protected function setContent(string $contentString): void
@@ -260,6 +269,17 @@ abstract class BaseView
     protected function repositories(): Repositories
     {
         return $this->context->getRepositories();
+    }
+
+    /**
+     * The project context of `App::withProjectContext()`. The base view of the project narrows the return type once,
+     * e.g. `protected function projectContext(): ProjectContext` with an `instanceof` check.
+     *
+     * @throws LogicException if none is set
+     */
+    protected function projectContext(): object
+    {
+        return $this->context->getProjectContext();
     }
 
     protected function setContentByXmlObject(SimpleXmlExtended $xmlObject): void
