@@ -34,3 +34,4 @@ Later, decided separately: a backend factory that takes rate limiter, mailer, lo
   `ViewArguments`); next: actra/backend 6.0.0, then the projects.
 - 2026-12-07: done. actra/backend 6.0.0 released; drogeriehaas.ch (deployed) and ihvr-new.ch (branch `temp`) use it.
   The other projects are updated the next time someone works on them. `ActraBackend::fromApp()` is still open.
+- 2026-12-07: `ActraBackend::fromApp()` released in actra/backend 6.1.0; drogeriehaas.ch uses it (deployed).
