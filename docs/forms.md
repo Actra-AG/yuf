@@ -248,26 +248,59 @@ $form->addSpamProtection(spamProtection: new SpamProtection(
         logger: $logger,
     ), // null as explicit opt-out
     captcha: null, // or a FormCaptcha, see captcha.md
-    emailField: $emailField, // or null
-    rejectedEmailAddresses: ['info@example.com'], // e.g. the own address; [] as explicit opt-out
+    blocklist: new SpamBlocklist(
+        emailAddresses: ['spam@example.com'],
+        phrases: ['spam-directory.example'],
+        phoneNumbers: ['+41 79 000 00 00'], // international format
+        silentDrop: true,
+        logger: $logger, // null as explicit opt-out
+    ), // null as explicit opt-out
 ));
 ```
 
 - It adds the text field `internal` (label `FormMessages::$spamHoneypotLabel`, `autocomplete="off"`) and the hidden
   field `timestamp`, with the markup of a `TextField` and a hidden field (other names: `honeypotName:`,
   `renderTimeName:`). Hide the honeypot with the CSS of the project (e.g. `dl:has(#internal)`).
-- `validate()` fails with an error of the form if the e-mail address is rejected (case-insensitive), the honeypot is
-  filled or the form is submitted less than 3 or more than 3600 seconds after rendering (`minSeconds:`,
+- `validate()` fails with an error of the form if the honeypot is filled or the form is submitted less than 3 or more than 3600 seconds after rendering (`minSeconds:`,
   `maxSeconds:`). The render time is signed with the secret and the form name (HMAC-SHA256); a missing, unsigned or
   manipulated value counts as expired. The signature is bound to the session of the user (the CSRF token source of the
-  `FormContext`), so a render time of another session is expired too. The texts are `spamRejectedEmailAddress`,
-  `spamHoneypotFilled` and `spamRetry` of `FormMessages`.
+  `FormContext`), so a render time of another session is expired too. The texts are `spamHoneypotFilled` and
+  `spamRetry` of `FormMessages`.
 - The rules are checked only if the other fields are valid: with field errors the form shows them
   and `globalErrorMessage`, not a spam text. A form rendered again keeps a validly signed, not expired posted render
   time (a visitor who corrects a field is not too fast); otherwise it renders the current time.
 - `SpamCheck` has the rules without the form, e.g. for tests with a `FixedClock`; `sessionBinding:` is the session
   value (the CSRF token), `null` only without session.
+- `blocklist:` rejects senders and contents that come again and again (see below); `null` as explicit opt-out.
 - `captcha:` adds a CAPTCHA widget (Cloudflare Turnstile), verified after all other rules: [captcha.md](captcha.md).
+
+### Blocklist
+
+`SpamBlocklist` rejects known spam, e.g. the advertisement of a directory service: it is checked before the other
+rules, only if the fields are valid.
+
+- `emailAddresses:` the values of all e-mail fields, compared case-insensitively and trimmed.
+- `phrases:` found case-insensitively anywhere in the values of all text, textarea and e-mail fields (e.g. a domain).
+- `phoneNumbers:` in international format; they match the number of a `PhoneNumberField` in any format
+  (`079 000 00 00`, `+41790000000`). A phone number in a free text needs a phrase.
+- The child fields of toggle fields count too (the honeypot does not). An empty or invalid entry throws an
+  `InvalidArgumentException`.
+- `silentDrop: true` (recommended against spam): `validate()` returns `false` without an error and sets
+  `$form->spamDropped`, so the sender gets no hint to change the text. Show the usual confirmation without processing
+  the submission:
+
+```php
+if ($form->validate()) {
+    // send the mail, then show the confirmation
+} elseif ($form->spamDropped) {
+    // show the confirmation, send nothing
+}
+```
+
+- `silentDrop: false` (e.g. the own address of the project, which a visitor should correct): the form gets the error
+  `FormMessages::$spamRejectedEmailAddress` or, for a phrase or phone number, `$spamRejectedContent`.
+- `logger:` logs each match with the form name and the kind of entry (`SpamBlocklistMatchEnum`), never the submitted
+  values. `FileLogger` mails the same message at most once per 24 hours.
 
 ### Rate limit
 

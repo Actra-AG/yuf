@@ -64,7 +64,7 @@ final class FormCaptchaTest extends TestCase
             csrfProtection: false,
         );
         $form->addField(
-            formField: $emailField = new EmailField(
+            formField: new EmailField(
                 name: 'email',
                 label: HtmlText::fromText(text: 'E-Mail'),
                 value: null,
@@ -84,8 +84,7 @@ final class FormCaptchaTest extends TestCase
                     logger: $this->logger,
                     cspNonce: new CspNonce(value: 'nonce-1'),
                 ) : null,
-                emailField: $emailField,
-                rejectedEmailAddresses: [],
+                blocklist: null,
             ),
         );
 
@@ -116,7 +115,6 @@ final class FormCaptchaTest extends TestCase
             'timestamp' => new SpamCheck(
                 clock: FormCaptchaTest::clockAt(timestamp: FormCaptchaTest::RENDERED_AT),
                 secret: FormCaptchaTest::SECRET,
-                rejectedEmailAddresses: [],
             )->signRenderTime(formName: 'contact', sessionBinding: null),
             'captcha' => 'token-1',
         ];
@@ -178,7 +176,6 @@ final class FormCaptchaTest extends TestCase
         $post = ['timestamp' => new SpamCheck(
             clock: FormCaptchaTest::clockAt(timestamp: FormCaptchaTest::RENDERED_AT + 9),
             secret: FormCaptchaTest::SECRET,
-            rejectedEmailAddresses: [],
         )->signRenderTime(formName: 'contact', sessionBinding: null)] + FormCaptchaTest::validPost();
 
         $this->assertFalse(FormCaptchaTest::send(form: $this->createForm(), post: $post));
@@ -260,8 +257,7 @@ final class FormCaptchaTest extends TestCase
                 cspNonce: null,
                 fieldName: 'internal',
             ),
-            emailField: null,
-            rejectedEmailAddresses: [],
+            blocklist: null,
         );
     }
 }

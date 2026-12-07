@@ -11,9 +11,12 @@ namespace actra\yuf\form\component\collection;
 
 use actra\yuf\form\component\field\CaptchaField;
 use actra\yuf\form\component\field\CsrfTokenField;
+use actra\yuf\form\component\field\EmailField;
 use actra\yuf\form\component\field\FileField;
 use actra\yuf\form\component\field\MultiToggleField;
+use actra\yuf\form\component\field\PhoneNumberField;
 use actra\yuf\form\component\field\SpamRenderTimeField;
+use actra\yuf\form\component\field\TextAreaField;
 use actra\yuf\form\component\field\TextField;
 use actra\yuf\form\component\field\ToggleField;
 use actra\yuf\form\component\FormControl;
@@ -29,6 +32,8 @@ use actra\yuf\form\renderer\DefaultFormRenderer;
 use actra\yuf\form\renderer\DefinitionListRenderer;
 use actra\yuf\form\settings\AutoCompleteEnum;
 use actra\yuf\form\spam\captcha\CaptchaStatusEnum;
+use actra\yuf\form\spam\SpamBlocklist;
+use actra\yuf\form\spam\SpamBlocklistMatchEnum;
 use actra\yuf\form\spam\SpamCheckResultEnum;
 use actra\yuf\form\spam\SpamProtection;
 use actra\yuf\html\HtmlText;
@@ -52,6 +57,11 @@ class Form extends FormCollection
     public private(set) array $cssClasses = [];
     /** Seconds until the rate limit of the spam protection allows the next submit; 0 if the submit was not blocked */
     public private(set) int $retryAfterSeconds = 0;
+    /**
+     * Whether `validate()` dropped the submission silently, as it matched a `SpamBlocklist` with `silentDrop`: the
+     * project shows its usual confirmation without processing the submission
+     */
+    public private(set) bool $spamDropped = false;
     private bool $renderRequiredAbbr = true;
     private bool $compactFields = false;
     private ?CsrfTokenField $csrfTokenField = null;
@@ -111,7 +121,8 @@ class Form extends FormCollection
      * Adds the honeypot field (label `FormMessages::$spamHoneypotLabel`, `autocomplete="off"`, to be hidden by the CSS
      * of the project), the hidden field with the signed render time and, with a `FormCaptcha`, its widget at this
      * position; `validate()` checks them. A broken rule is an error of the form (`FormMessages::$spamHoneypotFilled`,
-     * `$spamRetry`, `$spamRejectedEmailAddress`, `$captchaFailed`, `$captchaUnavailable`). With a `FormRateLimit`,
+     * `$spamRetry`, `$spamRejectedEmailAddress`, `$spamRejectedContent`, `$captchaFailed`, `$captchaUnavailable`; a
+     * match of a `SpamBlocklist` with `silentDrop` sets `$spamDropped` instead). With a `FormRateLimit`,
      * `validate()` counts every submit with a valid CSRF token (see there).
      *
      * @throws LogicException if the form already has a spam protection
@@ -250,7 +261,7 @@ class Form extends FormCollection
             $this->addError(errorMessage: $this->globalErrorMessage);
         }
 
-        return !$this->hasErrors(withChildElements: true);
+        return !$this->spamDropped && !$this->hasErrors(withChildElements: true);
     }
 
     /**
@@ -305,7 +316,8 @@ class Form extends FormCollection
      * Runs only if the fields are valid: fields with errors block the submission anyway, and the global error message
      * stays the error of the form. The form is rendered again with a signed render time, so the
      * next submission is checked. Errors of the spam fields themselves (a manipulated value) do not count, as they are
-     * not visible. The CAPTCHA is verified last, so a submission that breaks a rule costs no request to the provider.
+     * not visible. The blocklist is checked first, so its silent drop wins over a visible error of another rule. The
+     * CAPTCHA is verified last, so a submission that breaks a rule costs no request to the provider.
      */
     private function validateSpamProtection(): void
     {
@@ -322,17 +334,18 @@ class Form extends FormCollection
                 return;
             }
         }
-        $emailField = $this->spamProtection->emailField;
-        $result = $this->spamProtection->spamCheck->check(
+        $blocklist = $this->spamProtection->blocklist;
+        $errorMessage = $blocklist === null ? null : $this->checkBlocklist(blocklist: $blocklist);
+        if ($this->spamDropped) {
+            return;
+        }
+        $errorMessage ??= match ($this->spamProtection->spamCheck->check(
             formName: $this->name,
             honeypot: $this->honeypotField->getValueAsString(),
             signedRenderTime: $this->renderTimeField->getPostedValue(),
-            emailAddress: $emailField?->getValueAsString(),
             sessionBinding: $this->context->csrfTokenSource?->getToken(),
-        );
-        $errorMessage = match ($result) {
+        )) {
             SpamCheckResultEnum::OK => null,
-            SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS => $this->messages->spamRejectedEmailAddress,
             SpamCheckResultEnum::HONEYPOT_FILLED => $this->messages->spamHoneypotFilled,
             SpamCheckResultEnum::TOO_FAST, SpamCheckResultEnum::EXPIRED => $this->messages->spamRetry,
         };
@@ -350,6 +363,75 @@ class Form extends FormCollection
         if ($errorMessage !== null) {
             $this->addError(errorMessage: HtmlText::fromText(text: $errorMessage));
         }
+    }
+
+    /**
+     * Compares the values of the fields with the blocklist and logs a match. A silent drop sets `$spamDropped`.
+     *
+     * @return ?string The error message of a match without silent drop
+     */
+    private function checkBlocklist(SpamBlocklist $blocklist): ?string
+    {
+        $emailAddresses = [];
+        $texts = [];
+        $phoneNumbers = [];
+        foreach (Form::collectFields(formFields: $this->getAllFields()) as $formField) {
+            if ($formField === $this->honeypotField || $formField->isValueEmpty()) {
+                continue;
+            }
+            if ($formField instanceof EmailField) {
+                $emailAddresses[] = $formField->getValueAsString();
+                $texts[] = $formField->getValueAsString();
+            } elseif ($formField instanceof TextField || $formField instanceof TextAreaField) {
+                $texts[] = $formField->getValueAsString();
+            } elseif ($formField instanceof PhoneNumberField) {
+                $phoneNumbers[] = $formField->getValueAsString();
+            }
+        }
+        $match = $blocklist->match(emailAddresses: $emailAddresses, texts: $texts, phoneNumbers: $phoneNumbers);
+        if ($match === null) {
+            return null;
+        }
+        // The submitted values are personal data: only the form and the kind of entry are logged
+        $blocklist->logger?->logMessage(
+            message: 'The spam blocklist rejected a submission of form ' . $this->name . ' (' . $match->name . ').',
+        );
+        if ($blocklist->silentDrop) {
+            $this->spamDropped = true;
+
+            return null;
+        }
+
+        return $match === SpamBlocklistMatchEnum::EMAIL_ADDRESS
+            ? $this->messages->spamRejectedEmailAddress
+            : $this->messages->spamRejectedContent;
+    }
+
+    /**
+     * @param list<FormField> $formFields
+     *
+     * @return list<FormField> The fields with the child fields of toggle fields (of all options)
+     */
+    private static function collectFields(array $formFields): array
+    {
+        $allFields = [];
+        foreach ($formFields as $formField) {
+            $allFields[] = $formField;
+            if (!$formField instanceof ToggleField && !$formField instanceof MultiToggleField) {
+                continue;
+            }
+            foreach ($formField->childrenByMainOption as $children) {
+                $childFields = array_values(
+                    array: array_filter(
+                        array: $children,
+                        callback: static fn(FormComponent $child): bool => $child instanceof FormField,
+                    ),
+                );
+                array_push($allFields, ...Form::collectFields(formFields: $childFields));
+            }
+        }
+
+        return $allFields;
     }
 
     /**
@@ -411,29 +493,9 @@ class Form extends FormCollection
     public function hasChanges(): bool
     {
         return array_any(
-            array: $this->getAllFields(),
-            callback: static fn(FormField $formField): bool => $formField->valueHasChanged()
-                || Form::hasChangedChildField(formField: $formField),
+            array: Form::collectFields(formFields: $this->getAllFields()),
+            callback: static fn(FormField $formField): bool => $formField->valueHasChanged(),
         );
-    }
-
-    private static function hasChangedChildField(FormField $formField): bool
-    {
-        if (!$formField instanceof ToggleField && !$formField instanceof MultiToggleField) {
-            return false;
-        }
-        foreach ($formField->childrenByMainOption as $children) {
-            foreach ($children as $child) {
-                if (
-                    $child instanceof FormField
-                    && ($child->valueHasChanged() || Form::hasChangedChildField(formField: $child))
-                ) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     public function dontRenderRequiredAbbr(): void

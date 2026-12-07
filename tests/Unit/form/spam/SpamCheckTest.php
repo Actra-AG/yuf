@@ -22,18 +22,11 @@ final class SpamCheckTest extends TestCase
     private const string SECRET = '0123456789abcdef0123456789abcdef';
     private const int RENDERED_AT = 1_800_000_000;
 
-    /**
-     * @param list<string> $rejectedEmailAddresses
-     */
-    private static function createCheck(
-        int $now,
-        array $rejectedEmailAddresses = [],
-        string $secret = SpamCheckTest::SECRET,
-    ): SpamCheck {
+    private static function createCheck(int $now, string $secret = SpamCheckTest::SECRET): SpamCheck
+    {
         return new SpamCheck(
             clock: new FixedClock(now: new DateTimeImmutable(datetime: '@' . $now)),
             secret: $secret,
-            rejectedEmailAddresses: $rejectedEmailAddresses,
         );
     }
 
@@ -70,7 +63,6 @@ final class SpamCheckTest extends TestCase
             formName: 'contact',
             honeypot: '',
             signedRenderTime: SpamCheckTest::signedRenderTime(),
-            emailAddress: 'customer@example.com',
             sessionBinding: null,
         );
 
@@ -82,7 +74,6 @@ final class SpamCheckTest extends TestCase
         $check = new SpamCheck(
             clock: new FixedClock(now: new DateTimeImmutable(datetime: '@' . (SpamCheckTest::RENDERED_AT + 10))),
             secret: SpamCheckTest::SECRET,
-            rejectedEmailAddresses: [],
             minSeconds: 11,
             maxSeconds: 20,
         );
@@ -93,7 +84,6 @@ final class SpamCheckTest extends TestCase
                 formName: 'contact',
                 honeypot: '',
                 signedRenderTime: SpamCheckTest::signedRenderTime(),
-                emailAddress: null,
                 sessionBinding: null,
             ),
         );
@@ -132,7 +122,6 @@ final class SpamCheckTest extends TestCase
             formName: 'contact',
             honeypot: '',
             signedRenderTime: $signedRenderTime,
-            emailAddress: null,
             sessionBinding: null,
         );
 
@@ -145,65 +134,16 @@ final class SpamCheckTest extends TestCase
             formName: 'contact',
             honeypot: 'https://spam.example',
             signedRenderTime: SpamCheckTest::signedRenderTime(),
-            emailAddress: 'customer@example.com',
             sessionBinding: null,
         );
 
         $this->assertSame(SpamCheckResultEnum::HONEYPOT_FILLED, $result);
     }
 
-    /**
-     * @return array<string, array{string, SpamCheckResultEnum}>
-     */
-    public static function emailAddressProvider(): array
-    {
-        return [
-            'same' => ['info@example.com', SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS],
-            'other case' => ['Info@Example.COM', SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS],
-            'with spaces' => [' info@example.com ', SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS],
-            'second address' => ['office@example.com', SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS],
-            'other address' => ['customer@example.com', SpamCheckResultEnum::OK],
-            'empty' => ['', SpamCheckResultEnum::OK],
-        ];
-    }
-
-    #[DataProvider('emailAddressProvider')]
-    public function testRejectedEmailAddresses(string $emailAddress, SpamCheckResultEnum $expected): void
-    {
-        $check = SpamCheckTest::createCheck(
-            now: SpamCheckTest::RENDERED_AT + 10,
-            rejectedEmailAddresses: ['INFO@example.com', 'office@example.com'],
-        );
-
-        $result = $check->check(
-            formName: 'contact',
-            honeypot: '',
-            signedRenderTime: SpamCheckTest::signedRenderTime(),
-            emailAddress: $emailAddress,
-            sessionBinding: null,
-        );
-
-        $this->assertSame($expected, $result);
-    }
-
-    public function testRejectedEmailAddressIsCheckedFirst(): void
-    {
-        $result = SpamCheckTest::createCheck(now: SpamCheckTest::RENDERED_AT, rejectedEmailAddresses: ['a@example.com'])
-            ->check(
-                formName: 'contact',
-                honeypot: 'x',
-                signedRenderTime: '',
-                emailAddress: 'a@example.com',
-                sessionBinding: null,
-            );
-
-        $this->assertSame(SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS, $result);
-    }
-
     public function testHoneypotIsCheckedBeforeTheRenderTime(): void
     {
         $result = SpamCheckTest::createCheck(now: SpamCheckTest::RENDERED_AT)
-            ->check(formName: 'contact', honeypot: 'x', signedRenderTime: '', emailAddress: null, sessionBinding: null);
+            ->check(formName: 'contact', honeypot: 'x', signedRenderTime: '', sessionBinding: null);
 
         $this->assertSame(SpamCheckResultEnum::HONEYPOT_FILLED, $result);
     }
@@ -229,7 +169,6 @@ final class SpamCheckTest extends TestCase
         new SpamCheck(
             clock: new FixedClock(now: new DateTimeImmutable()),
             secret: $secret,
-            rejectedEmailAddresses: [],
             minSeconds: $minSeconds,
             maxSeconds: $maxSeconds,
         );
@@ -245,21 +184,18 @@ final class SpamCheckTest extends TestCase
             formName: 'contact',
             honeypot: '',
             signedRenderTime: $signed,
-            emailAddress: null,
             sessionBinding: 'session-a',
         );
         $otherSession = $check->check(
             formName: 'contact',
             honeypot: '',
             signedRenderTime: $signed,
-            emailAddress: null,
             sessionBinding: 'session-b',
         );
         $withoutSession = $check->check(
             formName: 'contact',
             honeypot: '',
             signedRenderTime: $signed,
-            emailAddress: null,
             sessionBinding: null,
         );
 
@@ -276,7 +212,6 @@ final class SpamCheckTest extends TestCase
             formName: 'contact',
             honeypot: '',
             signedRenderTime: $signed,
-            emailAddress: null,
             sessionBinding: 'session-a',
         );
 

@@ -15,7 +15,6 @@ namespace actra\yuf\form\spam;
 enum SpamCheckResultEnum
 {
     case OK;
-    case REJECTED_EMAIL_ADDRESS;
     case HONEYPOT_FILLED;
     case TOO_FAST;
     case EXPIRED;

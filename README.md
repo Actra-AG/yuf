@@ -5,7 +5,7 @@ installed and loaded with Composer.
 
 - Routing, views, JSON endpoints and an immutable request object
 - Template engine with escaping by default and own tags
-- Typed form fields, rules, CSRF and spam protection with rate limits and optional CAPTCHA, checked file uploads
+- Typed form fields, rules, CSRF and spam protection with rate limits, blocklist and optional CAPTCHA, checked file uploads
 - Session object, login with session fixation protection and rate limits, Argon2id passwords, IP whitelists
 - PDO connection with typed rows and a safe query builder
 - Mail via SMTP (incl. XOAUTH2) or the Microsoft Graph API, reading a mailbox via IMAP (without `ext-imap`)

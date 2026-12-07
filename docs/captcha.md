@@ -26,8 +26,7 @@ $form->addSpamProtection(spamProtection: new SpamProtection(
         logger: $logger,
         cspNonce: $viewContext->content->cspNonce, // null without nonce in the Content-Security-Policy
     ),
-    emailField: $emailField,
-    rejectedEmailAddresses: [],
+    blocklist: null,
 ));
 ```
 

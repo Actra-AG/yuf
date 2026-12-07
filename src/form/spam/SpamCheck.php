@@ -14,8 +14,7 @@ use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
- * The spam rules of a public form, without the form: a rejected e-mail address, a filled honeypot and the time between
- * rendering and submitting. The render time is signed (HMAC-SHA256 with the secret, the form name and a value that is
+ * The spam rules of a public form, without the form: a filled honeypot and the time between rendering and submitting. The render time is signed (HMAC-SHA256 with the secret, the form name and a value that is
  * bound to the session of the user), so it cannot be forged, taken from another form or used in another session; a
  * missing, unsigned or manipulated value counts as expired.
  */
@@ -24,13 +23,8 @@ final readonly class SpamCheck
     private const int MIN_SECRET_LENGTH = 32;
     private const string HASH_ALGORITHM = 'sha256';
 
-    /** @var list<string> */
-    private array $rejectedEmailAddresses;
-
     /**
      * @param string $secret At least 32 bytes, e.g. from `.env.php`; never from the request
-     * @param list<string> $rejectedEmailAddresses E-mail addresses no submission may use (e.g. the own address of the
-     *     project), compared case-insensitively; an empty list rejects none
      * @param int $minSeconds A submission earlier than this after rendering is too fast
      * @param int $maxSeconds A submission later than this after rendering is expired
      *
@@ -40,7 +34,6 @@ final readonly class SpamCheck
         private Clock $clock,
         #[SensitiveParameter]
         private string $secret,
-        array $rejectedEmailAddresses,
         private int $minSeconds = 3,
         private int $maxSeconds = 3600,
     ) {
@@ -54,10 +47,6 @@ final readonly class SpamCheck
                 message: 'Invalid time range of the spam check: ' . $minSeconds . ' to ' . $maxSeconds . ' seconds.',
             );
         }
-        $this->rejectedEmailAddresses = array_map(
-            callback: static fn(string $emailAddress): string => mb_strtolower(string: trim(string: $emailAddress)),
-            array: $rejectedEmailAddresses,
-        );
     }
 
     /**
@@ -79,26 +68,14 @@ final readonly class SpamCheck
 
     /**
      * @param string $signedRenderTime The posted value of `signRenderTime()`
-     * @param ?string $emailAddress The posted e-mail address; `null` if the form has none
      * @param ?string $sessionBinding The value of `signRenderTime()`'s argument of the current session
      */
     public function check(
         string $formName,
         string $honeypot,
         string $signedRenderTime,
-        ?string $emailAddress,
         ?string $sessionBinding,
     ): SpamCheckResultEnum {
-        if (
-            $emailAddress !== null
-            && in_array(
-                needle: mb_strtolower(string: trim(string: $emailAddress)),
-                haystack: $this->rejectedEmailAddresses,
-                strict: true,
-            )
-        ) {
-            return SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS;
-        }
         if ($honeypot !== '') {
             return SpamCheckResultEnum::HONEYPOT_FILLED;
         }

@@ -131,8 +131,7 @@ final class FormRateLimitTest extends TestCase
                 secret: FormRateLimitTest::SECRET,
                 rateLimit: $rateLimit,
                 captcha: null,
-                emailField: null,
-                rejectedEmailAddresses: [],
+                blocklist: null,
             ),
         );
 
