@@ -25,6 +25,7 @@ use actra\yuf\core\Route;
 use actra\yuf\core\RouteCollection;
 use actra\yuf\core\ViewContext;
 use actra\yuf\core\ViewFactory;
+use actra\yuf\db\Repositories;
 use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\mailer\AbstractMailer;
@@ -76,6 +77,7 @@ final readonly class App
         private ?RequestLanguageProvider $requestLanguageProvider = null,
         private ?HostPolicy $hostPolicy = null,
         private bool $requiresStrictContextByDefault = false,
+        private ?Repositories $repositories = null,
     ) {}
 
     /**
@@ -553,6 +555,24 @@ final readonly class App
     }
 
     /**
+     * The databases of the project from `.env.php` (`db.<name>.hostName`, …, see `Repositories`), opened on the first
+     * use; views read them with `BaseView::repositories()`.
+     *
+     * ```php
+     * ->withRepositories()                                   // $this->repositories()->db(name: 'main')
+     * ->withRepositories(class: ProjectRepositories::class)  // a project class that extends Repositories
+     * ```
+     *
+     * @param class-string<Repositories> $class `Repositories` or a project class that extends it
+     */
+    public function withRepositories(string $class = Repositories::class): App
+    {
+        return clone($this, [
+            'repositories' => new $class(environmentSettings: $this->core->environmentSettings),
+        ]);
+    }
+
+    /**
      * Adds the languages to `Core` and prepares the response with `Core::prepareHttpResponse()`. Without any route,
      * `app/view/frontend/` is served at "/" (`withHtmlRoute(path: '/', viewGroup: 'frontend')`).
      *
@@ -578,6 +598,7 @@ final readonly class App
             navigationProvider: $app->navigationProvider,
             requestLanguageProvider: $app->requestLanguageProvider,
             hostPolicy: $app->hostPolicy,
+            repositories: $app->repositories,
         );
     }
 

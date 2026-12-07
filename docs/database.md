@@ -36,6 +36,63 @@ $db = new FrameworkDb(
 - A `DbRuntimeException` carries the SQL and the number of bound values, never the values (they may be personal data).
 - Tests: `new FrameworkDb(connectionParameters: new DbConnectionParameters(dsn: 'sqlite::memory:'), queryLog: new DbQueryLogList(clock: new FixedClock(…)))`.
 
+## Databases of the project
+
+`Repositories` reads the databases from `.env.php` and opens each on its first use, once per request. Views get it
+without a constructor argument: `App::withRepositories()` in the front controller, `$this->repositories()` in the view.
+
+```php
+// .env.php: one block per database, "main" is its name
+'db.main.hostName' => 'db',
+'db.main.databaseName' => 'db',
+'db.main.userName' => 'db',
+'db.main.password' => 'db',
+'db.main.timeZone' => '+01:00', // optional, default: defaultTimeZone (see Connection)
+
+// public/index.php
+App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
+    ->withRepositories()
+    ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+    ->run();
+
+// a view
+$events = $this->repositories()->db(name: 'main')->selectRows(sql: 'SELECT * FROM events ORDER BY id DESC');
+```
+
+A project with own repositories extends the class and passes it with
+`withRepositories(class: ProjectRepositories::class)`. Its base view narrows the return type once, so every view gets
+the own methods:
+
+```php
+class ProjectRepositories extends Repositories
+{
+    private ?EventRepository $events = null;
+
+    public function events(): EventRepository
+    {
+        return $this->events ??= new EventRepository(db: $this->db(name: 'main'));
+    }
+}
+
+abstract class FrontendView extends BaseView
+{
+    #[Override]
+    protected function repositories(): ProjectRepositories
+    {
+        $repositories = parent::repositories();
+        if (!$repositories instanceof ProjectRepositories) {
+            throw new LogicException(message: 'Set App::withRepositories(class: ProjectRepositories::class).');
+        }
+
+        return $repositories;
+    }
+}
+```
+
+- The constructor is final (`App` creates the object): further dependencies are built inside the class.
+- `createDb()` may be overridden (another query log, an SQLite database in tests). `ViewTestClient` takes the
+  repositories of a view test (`repositories:`).
+
 ## Typed rows
 
 `select()` returns untyped `stdClass` rows. `selectRows()` and `selectRow()` return `DbRow` objects whose getters throw

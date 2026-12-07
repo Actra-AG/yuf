@@ -17,6 +17,7 @@ use actra\yuf\common\JsonUtils;
 use actra\yuf\common\SimpleXmlExtended;
 use actra\yuf\datacheck\Sanitizer;
 use actra\yuf\datacheck\validatorTypes\IpValidator;
+use actra\yuf\db\Repositories;
 use actra\yuf\exception\NotFoundException;
 use actra\yuf\html\HtmlDocument;
 use actra\yuf\request\JsonRequestBody;
@@ -248,6 +249,17 @@ abstract class BaseView
     protected function getHtmlDocument(): HtmlDocument
     {
         return $this->context->getHtmlDocument();
+    }
+
+    /**
+     * The repositories of `App::withRepositories()`. A project with its own class narrows the return type once in
+     * its base view, e.g. `protected function repositories(): ProjectRepositories` with an `instanceof` check.
+     *
+     * @throws LogicException if none are set
+     */
+    protected function repositories(): Repositories
+    {
+        return $this->context->getRepositories();
     }
 
     protected function setContentByXmlObject(SimpleXmlExtended $xmlObject): void

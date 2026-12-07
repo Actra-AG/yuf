@@ -26,6 +26,7 @@ use actra\yuf\core\ResponseSender;
 use actra\yuf\core\Route;
 use actra\yuf\core\ViewContext;
 use actra\yuf\core\ViewMap;
+use actra\yuf\db\Repositories;
 use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\exception\NotFoundException;
 use actra\yuf\layout\NavigationItemCollection;
@@ -42,6 +43,7 @@ use actra\yuf\tests\Double\core\HttpRequestFactory;
 use actra\yuf\tests\Double\core\RecordingHostPolicy;
 use actra\yuf\tests\Double\core\RecordingLogger;
 use actra\yuf\tests\Double\core\TestView;
+use actra\yuf\tests\Double\db\SqliteRepositories;
 use actra\yuf\tests\Double\session\NonStartingSessionHandler;
 use actra\yuf\tests\Double\template\NamedTag;
 use Closure;
@@ -134,6 +136,26 @@ final class AppTest extends TestCase
             ->prepare();
 
         $this->assertSame('<p>Hello</p>', $httpResponse->getContentString());
+    }
+
+    public function testViewsGetTheDefaultRepositories(): void
+    {
+        $httpResponse = $this->createApp(uri: '/repositoriesclass.html')
+            ->withRepositories()
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->prepare();
+
+        $this->assertSame(Repositories::class, $httpResponse->getContentString());
+    }
+
+    public function testViewsGetTheRepositoriesOfTheProject(): void
+    {
+        $httpResponse = $this->createApp(uri: '/repositoriesclass.html')
+            ->withRepositories(class: SqliteRepositories::class)
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->prepare();
+
+        $this->assertSame(SqliteRepositories::class, $httpResponse->getContentString());
     }
 
     public function testHtmlRouteAcceptsHtmlFilesOnly(): void

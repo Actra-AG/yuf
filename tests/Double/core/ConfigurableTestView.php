@@ -16,6 +16,7 @@ use actra\yuf\core\ContentType;
 use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\InputParameterCollection;
 use actra\yuf\core\ViewContext;
+use actra\yuf\db\Repositories;
 use actra\yuf\html\HtmlDocument;
 use actra\yuf\request\JsonRequestBody;
 use Override;
@@ -52,6 +53,11 @@ final class ConfigurableTestView extends BaseView
     public function callGetContext(): ViewContext
     {
         return $this->context;
+    }
+
+    public function callRepositories(): Repositories
+    {
+        return $this->repositories();
     }
 
     public function callGetPathVar(int $nr): ?string

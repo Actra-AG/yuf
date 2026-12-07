@@ -31,6 +31,7 @@ use actra\yuf\core\ResponseSentException;
 use actra\yuf\core\Route;
 use actra\yuf\core\ViewContext;
 use actra\yuf\core\ViewFactory;
+use actra\yuf\db\Repositories;
 use actra\yuf\form\FormContext;
 use actra\yuf\security\CspNonce;
 use actra\yuf\security\CsrfTokenSource;
@@ -72,6 +73,8 @@ final class ViewTestClient
      *     directory (`<root>/app/snippets/`, the default of `Core`)
      * @param list<TemplateTag> $templateTags The own template tags of the project
      * @param string $remoteAddress The IP address of the visitor
+     * @param ?Repositories $repositories The repositories of the views (`BaseView::repositories()`), e.g. a test class
+     *     that extends `Repositories` with an SQLite database (`createDb()`); `null`: none
      */
     public function __construct(
         private readonly string $viewDirectory,
@@ -88,6 +91,7 @@ final class ViewTestClient
         private readonly array $templateTags = [],
         private readonly string $remoteAddress = '192.0.2.1',
         private readonly MailDomainResolver $mailDomainResolver = new AcceptingMailDomainResolver(),
+        private readonly ?Repositories $repositories = null,
     ) {
         $this->session = new Session(storage: new ArraySessionStorage());
         $this->documentRoot = $documentRoot ?? $templateBaseDirectory;
@@ -179,6 +183,7 @@ final class ViewTestClient
                 copyright: $this->clock->now()->format(format: 'Y'),
                 robots: 'noindex, nofollow',
                 responseSender: $responseSender,
+                repositories: $this->repositories,
             );
         } catch (ResponseSentException) {
             // The view ended the script with a response
@@ -247,6 +252,7 @@ final class ViewTestClient
             templateEngine: $this->createTemplateEngine(localeHandler: $localeHandler),
             documentRoot: $this->documentRoot,
             responseSender: $responseSender,
+            repositories: $this->repositories,
         );
     }
 

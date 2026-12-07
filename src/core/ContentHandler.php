@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace actra\yuf\core;
 
 use actra\yuf\auth\AuthSession;
+use actra\yuf\db\Repositories;
 use actra\yuf\exception\NotFoundException;
 use actra\yuf\form\FormContext;
 use actra\yuf\html\HtmlDocument;
@@ -109,6 +110,7 @@ final class ContentHandler
      * @param string $robots Content of the robots meta tag of the HTML document
      * @param ?Closure(ViewContext): NavigationItemCollection $navigationProvider Builds the navigation of the request
      *                                                                            (`ViewContext::getNavigation()`)
+     * @param ?Repositories $repositories The databases of the project (`ViewContext::getRepositories()`)
      *
      * @throws LogicException if called twice
      */
@@ -125,6 +127,7 @@ final class ContentHandler
         string $robots,
         ResponseSender $responseSender,
         ?Closure $navigationProvider = null,
+        ?Repositories $repositories = null,
     ): void {
         if ($this->isProcessed) {
             throw new LogicException(message: 'The request is already processed.');
@@ -171,6 +174,7 @@ final class ContentHandler
                 documentRoot: $documentRoot,
                 responseSender: $responseSender,
                 navigationProvider: $navigationProvider,
+                repositories: $repositories,
             );
             $view = ($route->viewFactory ?? new ClassNameViewFactory())->createView(context: $context);
             if ($view === null) {

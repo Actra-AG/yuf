@@ -21,6 +21,7 @@ use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\core\Route;
 use actra\yuf\core\ViewContext;
+use actra\yuf\db\Repositories;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\security\CspNonce;
 use actra\yuf\session\AbstractSessionHandler;
@@ -54,6 +55,7 @@ final class ViewContextFactory
         ?Closure $navigationProvider = null,
         string $documentRoot = '/tmp/public/',
         ?Language $requestLanguage = null,
+        ?Repositories $repositories = null,
     ): ViewContext {
         $httpRequest ??= HttpRequestFactory::create();
         $localeHandler = new LocaleHandler(
@@ -90,6 +92,7 @@ final class ViewContextFactory
             documentRoot: $documentRoot,
             responseSender: $responseSender ?? new RecordingResponseSender(),
             navigationProvider: $navigationProvider,
+            repositories: $repositories,
         );
     }
 }

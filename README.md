@@ -59,7 +59,8 @@ See [.env.example.php](.env.example.php), [index.example.php](index.example.php)
 - [Templates](docs/templates.md): syntax, escaping, snippets and tables, own tags
 - [Forms](docs/forms.md): typed values, formatting amounts, rules, spam protection, uploads, extension points
 - [CAPTCHA](docs/captcha.md): Cloudflare Turnstile in public forms, CSP, privacy
-- [Database](docs/database.md): connection, typed rows, query builder, boolean search
+- [Database](docs/database.md): connection, databases of the project (`Repositories`), typed rows, query builder,
+  boolean search
 - [Mail](docs/mail.md): SMTP (STARTTLS or implicit TLS), Microsoft 365, log of sent mails
 - [Mailbox](docs/mailbox.md): reading and moving the messages of an IMAP mailbox, text of HTML mails
 - [Phone numbers](docs/phone-numbers.md): parsing, formats, validation

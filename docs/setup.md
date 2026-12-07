@@ -49,6 +49,9 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   ([session-and-login.md](session-and-login.md#session-cookie-and-links-from-other-sites)).
 - `withCsp()`, `withoutSession()`, `withSessionHandler()`, `withLogger()`, `withLoginTarget()`, `withTemplateTags()`,
   `withNavigation()`, `withExceptionHandler()`: the arguments of `Core::prepareHttpResponse()`.
+- `withRepositories()`: the databases of `.env.php` for the views (`$this->repositories()->db(name: 'main')`);
+  `withRepositories(class: ProjectRepositories::class)` with an own class
+  ([database.md](database.md#databases-of-the-project)).
 - `withFileSessions(sessionSettings: new SessionSettings(maxLifeTime: 43200))`: the default session files with own
   settings.
 - `withFileLogger(mailer:, mailSenderAddress:, clock:)`: the default `FileLogger` with a mailer or a clock

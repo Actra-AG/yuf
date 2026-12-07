@@ -41,6 +41,7 @@ use actra\yuf\core\Route;
 use actra\yuf\core\RouteCollection;
 use actra\yuf\core\UnsupportedRequestMethodException;
 use actra\yuf\core\ViewContext;
+use actra\yuf\db\Repositories;
 use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\exception\ExceptionHandlerContext;
 use actra\yuf\form\FormContext;
@@ -328,6 +329,8 @@ final class Core
      * @param ?HostPolicy $hostPolicy Decides which hosts are served, e.g. one that looks up the domains of tenants
      *                                        (see `HostPolicy`); `null`: `allowedDomains`. The check cannot be
      *                                        switched off
+     * @param ?Repositories $repositories The databases of the project; views read them with
+     *                                        `BaseView::repositories()`. `null`: none
      *
      * @throws InvalidArgumentException for an invalid template tag name
      * @throws LogicException if called twice, without a route, for a route without default content type or for a
@@ -343,6 +346,7 @@ final class Core
         ?Closure $navigationProvider = null,
         ?RequestLanguageProvider $requestLanguageProvider = null,
         ?HostPolicy $hostPolicy = null,
+        ?Repositories $repositories = null,
     ): HttpResponse {
         if ($this->httpResponse !== null) {
             throw new LogicException(message: 'The HttpResponse is already prepared');
@@ -458,6 +462,7 @@ final class Core
             robots: $this->robots,
             responseSender: $this->responseSender,
             navigationProvider: $navigationProvider,
+            repositories: $repositories,
         );
         // Release the lock of the session before the response is built and sent: parallel requests of the user go on
         if ($this->sessionHandler !== null && $this->sessionHandler->isStarted()) {

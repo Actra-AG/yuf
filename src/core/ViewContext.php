@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace actra\yuf\core;
 
 use actra\yuf\auth\AuthSession;
+use actra\yuf\db\Repositories;
 use actra\yuf\form\FormContext;
 use actra\yuf\html\HtmlDocument;
 use actra\yuf\layout\NavigationItemCollection;
@@ -19,6 +20,7 @@ use actra\yuf\session\Session;
 use actra\yuf\template\TemplateEngine;
 use Closure;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * The request data of a view and what a view factory needs to choose and create it. One instance per request.
@@ -30,6 +32,9 @@ use InvalidArgumentException;
  * The navigation of the page is built per request: with a `navigationProvider` (see
  * `Core::prepareHttpResponse()`), `getNavigation()` calls it once with this context, so the items can depend on the
  * route, the language and the login of this request.
+ *
+ * The repositories (databases) of the project are set once for all requests (`App::withRepositories()`); views read
+ * them with `BaseView::repositories()`.
  */
 final class ViewContext
 {
@@ -55,7 +60,20 @@ final class ViewContext
         public readonly string $documentRoot,
         public readonly ResponseSender $responseSender = new NativeResponseSender(),
         private readonly ?Closure $navigationProvider = null,
+        private readonly ?Repositories $repositories = null,
     ) {}
+
+    /**
+     * The repositories of `App::withRepositories()` (`Core::prepareHttpResponse()`)
+     *
+     * @throws LogicException if none are set
+     */
+    public function getRepositories(): Repositories
+    {
+        return $this->repositories ?? throw new LogicException(
+            message: 'No repositories are set: add them with App::withRepositories().',
+        );
+    }
 
     /**
      * The navigation of this request, built by the navigation provider on the first call; `null` without provider.
