@@ -32,3 +32,5 @@ Later, decided separately: a backend factory that takes rate limiter, mailer, lo
   (move the v9 sections of `UPGRADE.md` to `docs/upgrade/v9.md`), then actra/backend 6.0.0.
 - 2026-12-07: v10.0.0 released after a test in drogeriehaas.ch (path vars of 53 views, `HaasContext` instead of
   `ViewArguments`); next: actra/backend 6.0.0, then the projects.
+- 2026-12-07: done. actra/backend 6.0.0 released; drogeriehaas.ch (deployed) and ihvr-new.ch (branch `temp`) use it.
+  The other projects are updated the next time someone works on them. `ActraBackend::fromApp()` is still open.
