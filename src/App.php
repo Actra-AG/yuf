@@ -523,6 +523,19 @@ final readonly class App
         return $this->logger ?? $this->core->createFileLogger();
     }
 
+    /**
+     * The repositories of `withRepositories()`, for the project's own setup that needs the same connections (e.g. the
+     * `connectDb` of a backend), so a database is opened once per request.
+     *
+     * @throws LogicException if `withRepositories()` was not called
+     */
+    public function getRepositories(): Repositories
+    {
+        return $this->repositories ?? throw new LogicException(
+            message: 'No repositories are set: call withRepositories() first.',
+        );
+    }
+
     /** @see Core::prepareHttpResponse() */
     public function withExceptionHandler(ExceptionHandler $exceptionHandler): App
     {

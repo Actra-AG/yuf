@@ -85,6 +85,25 @@ final class EnvironmentSettingsTest extends TestCase
         $settings->getString(key: 'db.hostname');
     }
 
+    public function testNullableStringIsAStringOrNull(): void
+    {
+        $settings = EnvironmentSettings::fromArray(
+            values: $this->createValues(['db.main.timeZone' => null, 'db.other.timeZone' => '+01:00']),
+        );
+
+        $this->assertNull($settings->getNullableString(key: 'db.main.timeZone'));
+        $this->assertSame('+01:00', $settings->getNullableString(key: 'db.other.timeZone'));
+    }
+
+    public function testMissingNullableStringThrows(): void
+    {
+        $settings = EnvironmentSettings::fromArray(values: $this->createValues());
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessageIs('The environment settings miss "db.main.timeZone" (string).');
+        $settings->getNullableString(key: 'db.main.timeZone');
+    }
+
     public function testOwnKeyWithWrongTypeThrows(): void
     {
         $settings = EnvironmentSettings::fromArray(values: $this->createValues(['mailer.port' => '1025']));

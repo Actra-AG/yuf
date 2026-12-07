@@ -80,6 +80,17 @@ final class RepositoriesTest extends TestCase
         $this->assertSame('+01:00', $repositories->createDbSettings(name: 'main')->timeZone);
     }
 
+    public function testTimeZoneNullKeepsTheZoneOfTheServer(): void
+    {
+        $repositories = new Repositories(
+            environmentSettings: self::environment(
+                values: [...self::dbValues(name: 'main'), 'db.main.timeZone' => null],
+            ),
+        );
+
+        $this->assertNull($repositories->createDbSettings(name: 'main')->timeZone);
+    }
+
     public function testMissingSettingThrows(): void
     {
         $repositories = new Repositories(environmentSettings: self::environment(values: self::dbValues(name: 'main')));

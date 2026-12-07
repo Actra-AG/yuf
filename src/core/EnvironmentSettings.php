@@ -22,7 +22,7 @@ use UnexpectedValueException;
  * host patterns, see `HostPatterns`), `logEmailRecipient` (string, may be empty), `debug` (bool), `robots` (string) and
  * `checkTemplateChanges` (bool, optional, default: the value of `debug`) are typed properties.
  * All keys of the file (also the own keys of a project, used as given, e.g. `mailer.hostname`) are read with
- * `getString()`, `getInt()`, `getBool()`, `getStringList()` and `getEnum()` (a backed enum by its value), which throw
+ * `getString()`, `getNullableString()`, `getInt()`, `getBool()`, `getStringList()` and `getEnum()` (a backed enum by its value), which throw
  * an `UnexpectedValueException` for a missing key, a wrong type or an unknown enum value.
  */
 final readonly class EnvironmentSettings
@@ -79,6 +79,20 @@ final readonly class EnvironmentSettings
      */
     public function getString(string $key): string
     {
+        return EnvironmentSettings::readString(values: $this->values, key: $key);
+    }
+
+    /**
+     * A string or `null` (e.g. `'db.main.timeZone' => null`)
+     *
+     * @throws UnexpectedValueException if the key is missing or the value is neither a string nor null
+     */
+    public function getNullableString(string $key): ?string
+    {
+        if (array_key_exists(key: $key, array: $this->values) && $this->values[$key] === null) {
+            return null;
+        }
+
         return EnvironmentSettings::readString(values: $this->values, key: $key);
     }
 

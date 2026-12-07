@@ -47,7 +47,7 @@ without a constructor argument: `App::withRepositories()` in the front controlle
 'db.main.databaseName' => 'db',
 'db.main.userName' => 'db',
 'db.main.password' => 'db',
-'db.main.timeZone' => '+01:00', // optional, default: defaultTimeZone (see Connection)
+'db.main.timeZone' => null, // optional, default: defaultTimeZone; null: the zone of the server (see Connection)
 
 // public/index.php
 App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
@@ -90,6 +90,9 @@ abstract class FrontendView extends BaseView
 ```
 
 - The constructor is final (`App` creates the object): further dependencies are built inside the class.
+- `App::getRepositories()` returns the same object for the project's own setup (e.g. the `connectDb` of a backend:
+  `static fn(): FrameworkDb => $app->getRepositories()->db(name: 'main')`), so each database is opened once per
+  request.
 - `createDb()` may be overridden (another query log, an SQLite database in tests). `ViewTestClient` takes the
   repositories of a view test (`repositories:`).
 

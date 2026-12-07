@@ -158,6 +158,20 @@ final class AppTest extends TestCase
         $this->assertSame(SqliteRepositories::class, $httpResponse->getContentString());
     }
 
+    public function testRepositoriesAreTheSameForTheProjectAndTheViews(): void
+    {
+        $app = $this->createApp(uri: '/repositoriesclass.html')->withRepositories(class: SqliteRepositories::class);
+
+        $this->assertInstanceOf(SqliteRepositories::class, $app->getRepositories());
+        $this->assertSame($app->getRepositories(), $app->withHtmlRoute(path: '/', viewGroup: 'frontend')->getRepositories());
+    }
+
+    public function testRepositoriesWithoutWithRepositoriesThrow(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->createApp()->getRepositories();
+    }
+
     public function testHtmlRouteAcceptsHtmlFilesOnly(): void
     {
         $app = $this->createApp(uri: '/sample.txt')->withHtmlRoute(path: '/', viewGroup: 'frontend');

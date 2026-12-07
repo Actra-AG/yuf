@@ -18,7 +18,8 @@ use UnexpectedValueException;
  * The databases of the project, read from the environment file (`.env.php`) and opened on the first use: one
  * `FrameworkDb` per name and request. A database `<name>` needs the keys `db.<name>.hostName`,
  * `db.<name>.databaseName`, `db.<name>.userName` and `db.<name>.password` (strings); `db.<name>.timeZone` is optional
- * (default: `defaultTimeZone`, see `DbSettings`).
+ * (default: `defaultTimeZone`; `null` keeps the zone of the server, for a server without time zone tables; see
+ * `DbSettings`).
  *
  * ```php
  * // .env.php
@@ -70,7 +71,7 @@ class Repositories
             userName: $environment->getString(key: $prefix . 'userName'),
             password: $environment->getString(key: $prefix . 'password'),
             timeZone: $environment->has(key: $prefix . 'timeZone')
-                ? $environment->getString(key: $prefix . 'timeZone')
+                ? $environment->getNullableString(key: $prefix . 'timeZone')
                 : $environment->timeZone,
         );
     }

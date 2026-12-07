@@ -5,6 +5,15 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v4](docs/upgrade/v4.md), [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md),
 [v0](docs/upgrade/v0.md).
 
+## v9.5.0 (2026-12-07)
+
+- New `App::getRepositories()`: the repositories of `withRepositories()` for the project's own setup (e.g. the
+  `connectDb` of a backend), so the views and the setup share one connection per database.
+- `'db.<name>.timeZone' => null` keeps the zone of the database server (a server without time zone tables). New
+  `EnvironmentSettings::getNullableString()`.
+
+---
+
 ## v9.4.0 (2026-12-07)
 
 - New `Repositories` (`actra\yuf\db`): the databases of `.env.php` (`db.<name>.hostName`, `databaseName`,
