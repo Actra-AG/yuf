@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace actra\yuf\tests\Unit\auth;
 
 use actra\yuf\auth\Password;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -146,11 +147,10 @@ final class PasswordTest extends TestCase
         $this->assertFalse(new Password(salt: PasswordTest::LEGACY_SALT, hash: '')->isValid(rawPassword: ''));
     }
 
+    #[DoesNotPerformAssertions]
     public function testSpendVerificationTimeDoesNotFail(): void
     {
         Password::spendVerificationTime(rawPassword: 'anything');
-
-        $this->expectNotToPerformAssertions();
     }
 
     public function testLegacyVerificationTakesAsLongAsAVerificationOfAnArgon2idHash(): void

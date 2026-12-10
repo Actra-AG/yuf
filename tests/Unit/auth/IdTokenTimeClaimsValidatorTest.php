@@ -15,6 +15,7 @@ use actra\yuf\exception\UnauthorizedException;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
@@ -39,20 +40,18 @@ final class IdTokenTimeClaimsValidatorTest extends TestCase
         return $payload;
     }
 
+    #[DoesNotPerformAssertions]
     public function testValidTokenIsAccepted(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $now = IdTokenTimeClaimsValidatorTest::NOW;
         $this->createValidator()->assertValid(
             payload: $this->createPayload(notBefore: $now - 10, issuedAt: $now - 10, expires: $now + 3600),
         );
     }
 
+    #[DoesNotPerformAssertions]
     public function testTokenIsStillAcceptedOneSecondBeforeTheLeewayEnds(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $now = IdTokenTimeClaimsValidatorTest::NOW;
         $this->createValidator()->assertValid(
             payload: $this->createPayload(notBefore: $now + 60, issuedAt: $now + 60, expires: $now - 59),
@@ -145,10 +144,9 @@ final class IdTokenTimeClaimsValidatorTest extends TestCase
         new IdTokenTimeClaimsValidator(clock: new FixedClock(now: new DateTimeImmutable()), leewayInSeconds: -1);
     }
 
+    #[DoesNotPerformAssertions]
     public function testClaimsAsFloatsAreAccepted(): void
     {
-        $this->expectNotToPerformAssertions();
-
         $now = IdTokenTimeClaimsValidatorTest::NOW;
         $payload = $this->createPayload(notBefore: $now, issuedAt: $now, expires: $now + 3600);
         $payload->exp = $now + 3600.5;

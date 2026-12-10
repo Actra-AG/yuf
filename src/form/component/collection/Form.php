@@ -352,30 +352,34 @@ class Form extends FormCollection
      */
     private function validateSpamProtection(): void
     {
-        if ($this->spamProtection === null || $this->honeypotField === null || $this->renderTimeField === null) {
+        // Local copies: the calls below could change the properties for the analysis
+        $spamProtection = $this->spamProtection;
+        $honeypotField = $this->honeypotField;
+        $renderTimeField = $this->renderTimeField;
+        if ($spamProtection === null || $honeypotField === null || $renderTimeField === null) {
             return;
         }
         foreach ($this->getAllFields() as $formField) {
             if (
-                $formField !== $this->honeypotField
-                && $formField !== $this->renderTimeField
+                $formField !== $honeypotField
+                && $formField !== $renderTimeField
                 && $formField !== $this->captchaField
                 && $formField->hasErrors(withChildElements: true)
             ) {
                 return;
             }
         }
-        $blocklist = $this->spamProtection->blocklist;
+        $blocklist = $spamProtection->blocklist;
         $errorMessage = $blocklist === null ? null : $this->checkBlocklist(blocklist: $blocklist);
         if ($this->spamDropped) {
             $this->discardNewUploads();
 
             return;
         }
-        $errorMessage ??= match ($this->spamProtection->spamCheck->check(
+        $errorMessage ??= match ($spamProtection->spamCheck->check(
             formName: $this->name,
-            honeypot: $this->honeypotField->getValueAsString(),
-            signedRenderTime: $this->renderTimeField->getPostedValue(),
+            honeypot: $honeypotField->getValueAsString(),
+            signedRenderTime: $renderTimeField->getPostedValue(),
             sessionBinding: $this->context->csrfTokenSource?->getToken(),
         )) {
             SpamCheckResultEnum::OK => null,

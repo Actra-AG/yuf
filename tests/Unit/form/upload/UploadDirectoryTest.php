@@ -13,6 +13,7 @@ use actra\yuf\form\upload\UploadDirectory;
 use DirectoryIterator;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -210,9 +211,9 @@ final class UploadDirectoryTest extends TestCase
     }
 
     #[DataProvider('outsideDocumentRoot')]
+    #[DoesNotPerformAssertions]
     public function testRootOutsideTheDocumentRootIsAccepted(string $root, string $documentRoot): void
     {
-        $this->expectNotToPerformAssertions();
         mkdir(directory: $this->baseDirectory . '/public');
 
         new UploadDirectory(path: $this->baseDirectory . '/' . $root)->assertOutsideOf(

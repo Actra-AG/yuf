@@ -243,8 +243,9 @@ abstract class FormField extends FormComponent
 
     private function checkRequired(): void
     {
-        if ($this->requiredErrorMessage !== null && $this->isValueEmpty()) {
-            $this->addError(errorMessage: $this->requiredErrorMessage);
+        $requiredErrorMessage = $this->requiredErrorMessage;
+        if ($requiredErrorMessage !== null && $this->isValueEmpty()) {
+            $this->addError(errorMessage: $requiredErrorMessage);
         }
     }
 
