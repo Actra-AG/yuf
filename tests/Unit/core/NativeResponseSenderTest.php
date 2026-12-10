@@ -14,6 +14,7 @@ use actra\yuf\core\ContentType;
 use actra\yuf\core\HttpResponse;
 use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\NativeResponseSender;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
 use DateTimeImmutable;
 use Override;
@@ -58,6 +59,7 @@ final class NativeResponseSenderTest extends TestCase
             contentString: 'Hello',
             contentType: ContentType::createTxt(),
             httpRequest: HttpRequestFactory::create(),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame('Hello', $this->capturedOutput(httpResponse: $httpResponse));
@@ -74,6 +76,7 @@ final class NativeResponseSenderTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame($content, $this->capturedOutput(httpResponse: $httpResponse));
@@ -89,6 +92,7 @@ final class NativeResponseSenderTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(headers: ['If-None-Match' => '*']),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame(HttpStatusCodeEnum::HTTP_NOT_MODIFIED, $httpResponse->httpStatusCode);

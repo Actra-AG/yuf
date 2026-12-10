@@ -108,6 +108,23 @@ final class LogFileTest extends TestCase
         );
     }
 
+    public function testLineBreaksCannotForgeALine(): void
+    {
+        $logFile = new LogFile(
+            logDirectory: $this->logDirectory,
+            group: 'epp',
+            logFileName: 'job',
+            clock: $this->clock(dateTime: '2026-03-07 08:09:10.123456'),
+        );
+
+        $logFile->write(line: "mail from x\r\n2026-03-07 08:09:11,00000000 - forged\x07");
+
+        $this->assertSame(
+            '2026-03-07 08:09:10,12345600 - mail from x\\r\\n2026-03-07 08:09:11,00000000 - forged\\x07' . PHP_EOL,
+            $this->content(logFile: $this->onlyFile($this->logDirectory . 'epp/2026/03/07')),
+        );
+    }
+
     public function testSeveralWritesAreAppended(): void
     {
         $logFile = new LogFile(

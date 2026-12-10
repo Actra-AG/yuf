@@ -322,6 +322,16 @@ final class MimeMessageParserTest extends TestCase
         $this->assertSame('', $mail->textBody);
     }
 
+    public function testPartsAreLimited(): void
+    {
+        $raw = "Content-Type: multipart/mixed; boundary=b\r\n\r\n"
+            . str_repeat(string: "--b\r\nContent-Type: application/octet-stream\r\n\r\nx\r\n", times: 5000) . '--b--';
+
+        $mail = new MimeMessageParser()->parse(rawMessage: $raw);
+
+        $this->assertCount(1000, $mail->attachments);
+    }
+
     public function testInlineTextPartsOfMultipartMixedAreJoined(): void
     {
         $raw = "Content-Type: multipart/mixed; boundary=b\r\n\r\npreamble\r\n--b\r\n\r\nFirst\r\n--b\r\n"

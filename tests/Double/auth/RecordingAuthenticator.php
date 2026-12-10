@@ -15,7 +15,9 @@ use actra\yuf\auth\AuthResultEnum;
 use actra\yuf\auth\AuthSession;
 use actra\yuf\auth\AuthUser;
 use actra\yuf\auth\LoginRateLimit;
+use actra\yuf\clock\FixedClock;
 use actra\yuf\core\HttpRequest;
+use DateTimeImmutable;
 use Override;
 
 /**
@@ -36,12 +38,14 @@ final class RecordingAuthenticator extends Authenticator
         int $maxAllowedWrongPasswordAttempts = 3,
         private readonly bool $credentialsAreValid = true,
         ?LoginRateLimit $loginRateLimit = null,
+        string $now = TestAuthUser::NOW,
     ) {
         parent::__construct(
             httpRequest: $httpRequest,
             authSession: $authSession,
             maxAllowedWrongPasswordAttempts: $maxAllowedWrongPasswordAttempts,
             loginRateLimit: $loginRateLimit,
+            clock: new FixedClock(now: new DateTimeImmutable($now)),
         );
     }
 

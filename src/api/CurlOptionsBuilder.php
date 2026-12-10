@@ -24,7 +24,7 @@ final class CurlOptionsBuilder
     private const string ALLOWED_PROTOCOLS = 'http,https';
 
     /**
-     * @return array<int, bool|int|string|list<string>|callable(CurlHandle, string): int>
+     * @return array<int, bool|int|string|list<string>|callable(CurlHandle, string): int|callable(CurlHandle, string, string, int, int): int>
      */
     public static function build(AbstractCurlRequest $request, CurlResponseCollector $collector): array
     {
@@ -72,9 +72,11 @@ final class CurlOptionsBuilder
 
     /**
      * The pinned addresses replace the name resolution for the host and port of the URL (never with the "+" prefix:
-     * the pin must win over a cached entry). No connection is reused or kept, no DNS entry is cached.
+     * the pin must win over a cached entry). No connection is reused or kept, no DNS entry is cached. Before the
+     * request is sent, the address cURL connected to is checked (`CURLOPT_PREREQFUNCTION`): another one (cURL read the
+     * host differently and resolved it, or a proxy of the environment) aborts the transfer.
      *
-     * @return array<int, bool|int|list<string>>
+     * @return array<int, bool|int|string|list<string>|callable(CurlHandle, string, string, int, int): int>
      */
     private static function buildPinOptions(AbstractCurlRequest $request): array
     {
@@ -86,6 +88,17 @@ final class CurlOptionsBuilder
             CURLOPT_FRESH_CONNECT => true,
             CURLOPT_FORBID_REUSE => true,
             CURLOPT_DNS_CACHE_TIMEOUT => 0,
+            // No proxy from the environment (`https_proxy`): it would connect instead of the pinned addresses
+            CURLOPT_PROXY => '',
+            CURLOPT_PREREQFUNCTION => static fn(
+                CurlHandle $handle,
+                string $connectedIpAddress,
+                string $localIpAddress,
+                int $connectedPort,
+                int $localPort,
+            ): int => CurlOptionsBuilder::isPinnedAddress(address: $connectedIpAddress, pinnedAddresses: $addresses)
+                ? CURL_PREREQFUNC_OK
+                : CURL_PREREQFUNC_ABORT,
         ];
         $targetUrl = $request->getTargetUrl();
         // A URL with an IP address is not resolved: the pin is that address (see pinToIpAddresses())
@@ -104,6 +117,26 @@ final class CurlOptionsBuilder
         }
 
         return $options;
+    }
+
+    /**
+     * Whether the address is one of the pinned ones, compared in binary form (`2001:DB8::1` is `2001:db8::1`).
+     *
+     * @param list<string> $pinnedAddresses
+     */
+    public static function isPinnedAddress(string $address, array $pinnedAddresses): bool
+    {
+        $binaryAddress = inet_pton(ip: trim(string: $address, characters: '[]'));
+        if ($binaryAddress === false) {
+            return false;
+        }
+        foreach ($pinnedAddresses as $pinnedAddress) {
+            if (inet_pton(ip: $pinnedAddress) === $binaryAddress) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -19,15 +19,15 @@ final class ImapConnection
 {
     private const string CRLF = "\r\n";
 
-    /** Larger literals (e.g. a message) are refused, so a server cannot exhaust the memory */
-    private const int MAX_LITERAL_BYTES = 67_108_864;
-
     private int $tagNumber = 0;
 
     /** @var list<string> */
     private array $hiddenValues = [];
 
-    public function __construct(private readonly ImapTransport $transport) {}
+    /**
+     * @param int $maxLiteralBytes larger literals (e.g. a message) are refused, so a server cannot exhaust the memory
+     */
+    public function __construct(private readonly ImapTransport $transport, private readonly int $maxLiteralBytes) {}
 
     public function hide(string $value): void
     {
@@ -192,10 +192,10 @@ final class ImapConnection
 
     private function readLiteral(int $length): string
     {
-        if ($length > ImapConnection::MAX_LITERAL_BYTES) {
+        if ($length > $this->maxLiteralBytes) {
             throw new ImapException(
                 message: 'The IMAP server sent ' . $length . ' bytes, more than the maximum of '
-                . ImapConnection::MAX_LITERAL_BYTES . '.',
+                . $this->maxLiteralBytes . '.',
             );
         }
         $bytes = $this->transport->readBytes(length: $length);

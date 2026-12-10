@@ -321,6 +321,7 @@ abstract class BaseView
             contentString: $httpSuccessResponseContent->content,
             contentType: $contentType,
             httpRequest: $this->context->httpRequest,
+            securityHeaderSettings: $this->context->securityHeaderSettings,
         )->sendAndExit(responseSender: $this->context->responseSender);
     }
 
@@ -357,6 +358,7 @@ abstract class BaseView
             contentString: $httpErrorResponseContent->content,
             contentType: $contentType,
             httpRequest: $this->context->httpRequest,
+            securityHeaderSettings: $this->context->securityHeaderSettings,
         )->sendAndExit(responseSender: $this->context->responseSender);
     }
 

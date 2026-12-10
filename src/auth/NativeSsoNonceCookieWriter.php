@@ -18,14 +18,14 @@ use Override;
 final readonly class NativeSsoNonceCookieWriter implements SsoNonceCookieWriter
 {
     #[Override]
-    public function set(string $name, string $value, int $maxAgeInSeconds, string $path): void
+    public function set(string $name, string $value, int $maxAgeInSeconds): void
     {
         setcookie(
             name: $name,
             value: $value,
             expires_or_options: [
                 'expires' => time() + $maxAgeInSeconds,
-                'path' => $path,
+                'path' => '/',
                 'secure' => true,
                 'httponly' => true,
                 'samesite' => 'None',
@@ -34,14 +34,14 @@ final readonly class NativeSsoNonceCookieWriter implements SsoNonceCookieWriter
     }
 
     #[Override]
-    public function delete(string $name, string $path): void
+    public function delete(string $name): void
     {
         setcookie(
             name: $name,
             value: '',
             expires_or_options: [
                 'expires' => 1,
-                'path' => $path,
+                'path' => '/',
                 'secure' => true,
                 'httponly' => true,
                 'samesite' => 'None',

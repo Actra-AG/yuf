@@ -264,8 +264,9 @@ $form->addSpamProtection(spamProtection: new SpamProtection(
 - `validate()` fails with an error of the form if the honeypot is filled or the form is submitted less than 3 or more than 3600 seconds after rendering (`minSeconds:`,
   `maxSeconds:`). The render time is signed with the secret and the form name (HMAC-SHA256); a missing, unsigned or
   manipulated value counts as expired. The signature is bound to the session of the user (the CSRF token source of the
-  `FormContext`), so a render time of another session is expired too. The texts are `spamHoneypotFilled` and
-  `spamRetry` of `FormMessages`.
+  `FormContext`), so a render time of another session is expired too. With a `FormRateLimit`, an accepted submit uses
+  up its render time (it has a random part): the same rendering sent again gets `spamRetry` and a new render time. The
+  texts are `spamHoneypotFilled` and `spamRetry` of `FormMessages`.
 - The rules are checked only if the other fields are valid: with field errors the form shows them
   and `globalErrorMessage`, not a spam text. A form rendered again keeps a validly signed, not expired posted render
   time (a visitor who corrects a field is not too fast); otherwise it renders the current time.
@@ -353,8 +354,10 @@ files 0600, whatever the umask is); a root that is a symbolic link or belongs to
 `RuntimeException`. Stored files get a random name without extension (128 bits), never the client name. Call
 `FileField::clearData()` after the form has been processed; files of forms that were never completed are removed after
 two days. Set the PHP limits for uploads in php.ini ([setup.md](setup.md#request-and-upload-limits)). The pointer of the uploaded files is issued to the session when the field is
-created; a posted pointer that was not issued to the session (or expired) is ignored and the field starts with an empty
-list, so files of other users cannot be read, added to or removed.
+created and contains the field name and a hash of its rules (types, size, count, re-encoding); a posted pointer of
+another field or one that was not issued to the session (or expired) is ignored and the field starts with an empty
+list, so files of other users cannot be read, added to or removed, and files of a field with other rules cannot be
+moved into this one, also not from another form with the same field name.
 
 ## Extending the form classes
 

@@ -45,6 +45,7 @@ final class RequestHandlerTest extends TestCase
         return new Route(
             path: $path,
             viewDirectory: '/tmp/views/',
+            requiresLogin: false,
             defaultFileName: 'index.html',
             isDefaultForLanguage: $isDefaultForLanguage,
             language: $language,

@@ -35,7 +35,7 @@ final readonly class SpamCheck
         #[SensitiveParameter]
         private string $secret,
         private int $minSeconds = 3,
-        private int $maxSeconds = 3600,
+        public int $maxSeconds = 3600,
     ) {
         if (strlen(string: $secret) < SpamCheck::MIN_SECRET_LENGTH) {
             throw new InvalidArgumentException(
@@ -50,7 +50,9 @@ final readonly class SpamCheck
     }
 
     /**
-     * The current time with its signature (`<timestamp>.<signature>`), the value of the hidden field.
+     * The current time with a random part and their signature (`<timestamp>.<random>.<signature>`), the value of the
+     * hidden field. The random part makes every rendering unique, so an accepted submit can use up its value
+     * (`Form::validate()` with a `FormRateLimit`).
      *
      * @param ?string $sessionBinding A value that is secret and specific to the session of the user (the CSRF token);
      *                                `null` only without session
@@ -58,10 +60,12 @@ final readonly class SpamCheck
     public function signRenderTime(string $formName, ?string $sessionBinding): string
     {
         $timestamp = (string) $this->clock->now()->getTimestamp();
+        $random = bin2hex(string: random_bytes(length: 8));
 
-        return $timestamp . '.' . $this->createSignature(
+        return $timestamp . '.' . $random . '.' . $this->createSignature(
             formName: $formName,
             timestamp: $timestamp,
+            random: $random,
             sessionBinding: $sessionBinding,
         );
     }
@@ -120,25 +124,34 @@ final readonly class SpamCheck
     {
         // At most 12 digits, so the timestamp fits into an int
         if (
-            preg_match(pattern: '/^(\d{1,12})\.([0-9a-f]{64})$/D', subject: $signedRenderTime, matches: $matches) !== 1
+            preg_match(
+                pattern: '/^(\d{1,12})\.([0-9a-f]{16})\.([0-9a-f]{64})$/D',
+                subject: $signedRenderTime,
+                matches: $matches,
+            ) !== 1
         ) {
             return null;
         }
         $signature = $this->createSignature(
             formName: $formName,
             timestamp: $matches[1],
+            random: $matches[2],
             sessionBinding: $sessionBinding,
         );
 
-        return hash_equals(known_string: $signature, user_string: $matches[2]) ? (int) $matches[1] : null;
+        return hash_equals(known_string: $signature, user_string: $matches[3]) ? (int) $matches[1] : null;
     }
 
-    private function createSignature(string $formName, string $timestamp, ?string $sessionBinding): string
-    {
+    private function createSignature(
+        string $formName,
+        string $timestamp,
+        string $random,
+        ?string $sessionBinding,
+    ): string {
         // JSON keeps the parts apart, so no value can shift into another one
         return hash_hmac(
             algo: SpamCheck::HASH_ALGORITHM,
-            data: json_encode(value: [$formName, $timestamp, $sessionBinding], flags: JSON_THROW_ON_ERROR),
+            data: json_encode(value: [$formName, $timestamp, $random, $sessionBinding], flags: JSON_THROW_ON_ERROR),
             key: $this->secret,
         );
     }

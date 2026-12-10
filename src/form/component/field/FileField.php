@@ -42,6 +42,8 @@ final class FileField extends FormField
     private readonly FileUploadStorage $storage;
     /** @var array<string, UploadedFile> */
     private array $files = [];
+    /** @var list<string> The hashes of the files uploaded with this request */
+    private array $newFileHashes = [];
     private ?string $deleteFileHash = null;
 
     /**
@@ -89,9 +91,8 @@ final class FileField extends FormField
             throw new InvalidArgumentException(message: 'The maximal file upload count must be at least 1.');
         }
         $this->storage = $storage;
-        $this->uniqueSessFileStorePointer = $this->sanitizePointer(
-            pointer: $name . '__' . bin2hex(string: random_bytes(length: 16)),
-        );
+        $this->uniqueSessFileStorePointer = $this->createPointerPrefix(name: $name)
+            . bin2hex(string: random_bytes(length: 16));
         // Only pointers issued to the user are taken over from a request (`readPointer()`)
         $this->storage->issue(pointer: $this->uniqueSessFileStorePointer);
         parent::__construct(
@@ -106,11 +107,37 @@ final class FileField extends FormField
         }
     }
 
-    private function sanitizePointer(string $pointer): string
+    private function isPointerOfThisField(string $pointer): bool
     {
-        // We do not allow dangerous characters in the pointer, as it will become part of a filesystem path;
-        // And we want to easily detect these later in the external input:
-        return preg_replace(pattern: '/[^a-zA-Z\d_]/', replacement: '', subject: $pointer) ?? '';
+        $pattern = '/^' . preg_quote(str: $this->createPointerPrefix(name: $this->name), delimiter: '/')
+            . '[0-9a-f]{32}$/D';
+
+        return preg_match(pattern: $pattern, subject: $pointer) === 1;
+    }
+
+    /**
+     * `<name>__<hash>__`: the hash covers the exact name and the rules of the field (types, size, count,
+     * re-encoding), so a field of another form takes over the files only if it would accept them the same way. Only
+     * letters, digits and `_`, as the pointer becomes part of a file path.
+     */
+    private function createPointerPrefix(string $name): string
+    {
+        $rules = json_encode(
+            value: [
+                $name,
+                array_map(
+                    static fn(UploadFileType $type): array => [$type->mimeTypes, $type->extensions],
+                    $this->allowedFileTypes,
+                ),
+                $this->maxFileSize,
+                $this->maxFileUploadCount,
+                $this->imageReencoder === null ? null : $this->imageReencoder::class,
+            ],
+            flags: JSON_THROW_ON_ERROR,
+        );
+
+        return preg_replace(pattern: '/[^a-zA-Z\d_]/', replacement: '', subject: $name)
+            . '__' . substr(string: hash(algo: 'sha256', data: $rules), offset: 0, length: 16) . '__';
     }
 
     #[Override]
@@ -161,8 +188,9 @@ final class FileField extends FormField
     }
 
     /**
-     * Takes the pointer of the files from the form, but only a pointer that was issued to this user (the session): any
-     * other value (tampered, from another session, expired) is ignored and the field keeps its own new pointer, so it
+     * Takes the pointer of the files from the form, but only a pointer of this field (its name, see the constructor)
+     * that was issued to this user (the session): any other value (tampered, of another field with other file types,
+     * sizes or re-encoding, from another session, expired) is ignored and the field keeps its own new pointer, so it
      * starts with an empty list of files.
      */
     private function readPointer(FormInput $input): void
@@ -170,7 +198,7 @@ final class FileField extends FormField
         $receivedPointer = trim(string: $input->getText(name: $this->name . '_UID') ?? '');
         if (
             $receivedPointer !== ''
-            && $this->sanitizePointer(pointer: $receivedPointer) === $receivedPointer
+            && $this->isPointerOfThisField(pointer: $receivedPointer)
             && $this->storage->isIssued(pointer: $receivedPointer)
         ) {
             $this->uniqueSessFileStorePointer = $receivedPointer;
@@ -231,6 +259,7 @@ final class FileField extends FormField
             $file = $this->acceptUpload(upload: $upload, files: $files);
             if ($file !== null) {
                 $files[$file->getHash()] = $file;
+                $this->newFileHashes[] = $file->getHash();
             }
         }
 
@@ -387,6 +416,25 @@ final class FileField extends FormField
     public function removeOldFiles(): void
     {
         $this->storage->removeExpired();
+    }
+
+    /**
+     * Deletes the files uploaded with this request (the form was rejected as spam or by the CAPTCHA, so they are not
+     * kept for the next attempt); the files of earlier requests stay.
+     */
+    public function discardNewUploads(): void
+    {
+        if ($this->newFileHashes === []) {
+            return;
+        }
+        foreach ($this->newFileHashes as $hash) {
+            if (array_key_exists(key: $hash, array: $this->files)) {
+                $this->storage->delete(file: $this->files[$hash]);
+                unset($this->files[$hash]);
+            }
+        }
+        $this->newFileHashes = [];
+        $this->storage->save(pointer: $this->uniqueSessFileStorePointer, files: $this->files);
     }
 
     /**

@@ -39,6 +39,34 @@ final class TemplateIncludeTagsTest extends TemplateEngineTestCase
         $this->assertSame('[sub:N]', $html);
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unsafeDataPathProvider(): iterable
+    {
+        yield 'parent directory' => ['/var/www/templates/../../../etc/passwd'];
+        yield 'parent directory, backslash' => ['C:\\templates\\..\\secret.html'];
+        yield 'stream wrapper' => ['phar:///tmp/upload.jpg/x.html'];
+        yield 'control character' => ["/var/www/templates/a.html\0.txt"];
+        yield 'absolute path outside the base directory' => ['/etc/hosts'];
+        yield 'missing file' => [dirname(path: __DIR__, levels: 3) . '/missing.html'];
+        yield 'directory' => [dirname(path: __DIR__, levels: 3) . '/src'];
+        yield 'no template (settings, logs)' => [dirname(path: __DIR__, levels: 3) . '/composer.json'];
+    }
+
+    #[DataProvider('unsafeDataPathProvider')]
+    public function testLoadSubTplRefusesAnUnsafePathFromTheData(string $path): void
+    {
+        $templateFile = $this->writeTemplate(source: '<tst:loadSubTpl tplfile="{this}"/>');
+
+        $this->expectException(TemplateException::class);
+        $this->expectExceptionMessageIs(
+            'Unsafe sub-template path from the template data in ' . $templateFile . ' on line 1',
+        );
+
+        $this->renderFile(templateFile: $templateFile, data: ['this' => $path]);
+    }
+
     public function testLoadSubTplSeesTheLoopVariable(): void
     {
         $html = $this->render(

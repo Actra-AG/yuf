@@ -245,6 +245,7 @@ final class CurlOptionsBuilderTest extends TestCase
         $this->assertOption(expected: true, options: $options, option: CURLOPT_FRESH_CONNECT);
         $this->assertOption(expected: true, options: $options, option: CURLOPT_FORBID_REUSE);
         $this->assertOption(expected: 0, options: $options, option: CURLOPT_DNS_CACHE_TIMEOUT);
+        $this->assertOption(expected: '', options: $options, option: CURLOPT_PROXY);
         // The security options stay
         $this->assertOption(expected: false, options: $options, option: CURLOPT_FOLLOWLOCATION);
         $this->assertOption(expected: true, options: $options, option: CURLOPT_SSL_VERIFYPEER);
@@ -266,6 +267,31 @@ final class CurlOptionsBuilderTest extends TestCase
                 'hooks.example.com:443:[2001:db8::2],203.0.113.5',
             ],
         ];
+    }
+
+    public function testPinnedRequestChecksTheConnectedAddressBeforeSending(): void
+    {
+        $request = CurlGetRequest::create(requestTargetUrl: 'https://hooks.example.com/');
+        $request->pinToIpAddresses(ipAddresses: ['203.0.113.5', '2001:db8::2']);
+
+        $options = $this->buildOptions(request: $request);
+
+        $this->assertArrayHasKey(CURLOPT_PREREQFUNCTION, $options);
+        $check = $options[CURLOPT_PREREQFUNCTION];
+        $this->assertIsCallable($check);
+        $handle = curl_init();
+        $this->assertSame(CURL_PREREQFUNC_OK, $check($handle, '203.0.113.5', '192.0.2.1', 443, 50000));
+        $this->assertSame(CURL_PREREQFUNC_OK, $check($handle, '2001:DB8:0::2', '::1', 443, 50000));
+        // Resolved by cURL itself, or a proxy
+        $this->assertSame(CURL_PREREQFUNC_ABORT, $check($handle, '10.0.0.1', '192.0.2.1', 443, 50000));
+        $this->assertSame(CURL_PREREQFUNC_ABORT, $check($handle, '', '', 0, 0));
+    }
+
+    public function testUnpinnedRequestHasNoAddressCheck(): void
+    {
+        $options = $this->buildOptions(request: CurlGetRequest::create(requestTargetUrl: CurlOptionsBuilderTest::URL));
+
+        $this->assertArrayNotHasKey(CURLOPT_PREREQFUNCTION, $options);
     }
 
     public function testPinnedRequestToAnIpAddressNeedsNoResolveEntry(): void

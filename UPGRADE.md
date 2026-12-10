@@ -1,38 +1,109 @@
 # Upgrade
 
 Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `composer update`. Older versions:
-[v10](docs/upgrade/v10.md), [v9](docs/upgrade/v9.md), [v8](docs/upgrade/v8.md), [v7](docs/upgrade/v7.md),
-[v6](docs/upgrade/v6.md), [v5](docs/upgrade/v5.md), [v4](docs/upgrade/v4.md), [v3](docs/upgrade/v3.md),
-[v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md), [v0](docs/upgrade/v0.md).
+[v11](docs/upgrade/v11.md), [v10](docs/upgrade/v10.md), [v9](docs/upgrade/v9.md), [v8](docs/upgrade/v8.md),
+[v7](docs/upgrade/v7.md), [v6](docs/upgrade/v6.md), [v5](docs/upgrade/v5.md), [v4](docs/upgrade/v4.md),
+[v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md), [v0](docs/upgrade/v0.md).
 
-## v11.0.0 (2026-12-07)
+## v12.0.0 (2026-12-10)
 
-### ⚠️ Spam protection: `SpamBlocklist` instead of `emailField:` and `rejectedEmailAddresses:`
+Security release. Users log in again once after the update (new session cookie name and absolute session lifetime).
 
-`SpamProtection` takes a blocklist of e-mail addresses, phrases and phone numbers. It checks all e-mail, text,
-textarea and phone number fields of the form, so it needs no e-mail field:
+### ⚠️ Routes require `requiresLogin:`
+
+`withHtmlRoute()`, `withFileRoute()`, `withJsonRoute()` and `new Route()` require `requiresLogin:` (after
+`viewGroup:` / `viewDirectory:`). With `true`, yuf checks before every view of the route that a user is logged in
+(login page or 401); the login page is exempt, other public pages are listed in `publicFileTitles:`.
+
+```php
+$app->withHtmlRoute(path: '/admin/', viewGroup: 'backend', requiresLogin: true, publicFileTitles: ['passwordReset']);
+$app->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false);
+```
+
+- Backends: `true`, with password reset, login hand-over and other public pages in `publicFileTitles:`. Public
+  sites: `false`. The views still check their `requiredAccessRights`.
+- Find the calls: `grep -rn "withHtmlRoute\|withFileRoute\|withJsonRoute\|new Route(" app/ tests/`.
+
+### ⚠️ Lock-out after wrong passwords ends after a time
+
+`AuthUser` gets `lastWrongPasswordAttempt:` (new column, e.g. `last_wrong_login_attempt DATETIME NULL`), and the
+abstract methods change:
 
 ```php
 // Before
-emailField: $emailField,
-rejectedEmailAddresses: ['spam@example.com'],
+abstract protected function dbRegisterWrongPasswordAttempt(int $maxAllowedWrongPasswordAttempts): bool;
+abstract protected function dbReleaseWrongPasswordAttempt(): void;
 
-// After
-blocklist: new SpamBlocklist(
-    emailAddresses: ['spam@example.com'],
-    phrases: [], // e.g. ['example.com']: found case-insensitively in every text value
-    phoneNumbers: [], // in international format, e.g. ['+41 79 000 00 00']
-    silentDrop: false, // true: validate() fails without error and sets $form->spamDropped
-    logger: null, // or the Logger of the project: logs each match without the submitted values
-),
+// After: count only below the limit or after the lock-out, in one UPDATE (see the doc comment)
+abstract protected function dbRegisterWrongPasswordAttempt(
+    int $maxAllowedWrongPasswordAttempts,
+    DateTimeImmutable $lockedBefore,
+    DateTimeImmutable $attemptTime,
+): bool;
+abstract protected function dbResetWrongPasswordAttempts(): void; // sets 0 and NULL
 ```
 
-- Replace `emailField: …, rejectedEmailAddresses: []` with `blocklist: null`.
-- With `silentDrop: true`, show the usual confirmation when `$form->spamDropped` is `true`, without processing the
-  submission: `if ($form->validate()) { … } elseif ($form->spamDropped) { /* confirmation */ }`.
-- `SpamCheck`: no more `rejectedEmailAddresses:` and `check(emailAddress:)`;
-  `SpamCheckResultEnum::REJECTED_EMAIL_ADDRESS` is removed (the blocklist reports `SpamBlocklistMatchEnum`).
-- New text `FormMessages::$spamRejectedContent` (en/de/fr/it): the error of a phrase or phone number match without
-  silent drop.
-- Find the calls: `grep -rn "rejectedEmailAddresses\|emailField:" app/ tests/`.
+- `Authenticator` requires `clock:`, optional `lockoutSeconds:` (default 900; also on `MicrosoftAuthenticator`).
+- `releaseWrongPasswordAttempt()` (`AuthUser`, `Authenticator`) is `resetWrongPasswordAttempts()`. A successful login
+  resets the counter.
+- Users locked before the update (counter at the limit, no time) get one attempt.
+
+### ⚠️ Microsoft login: authorization code flow with PKCE
+
+`microsoftIdTokenLogin()` is replaced by `microsoftCodeLogin(tenantId:, clientId:, clientSecret:, redirectUri:,
+code:, state:)` with the posted `code` and `state`. Register the app as "Web" with a client secret and switch the
+implicit grant off. `SsoNonceCookieWriter::set()` and `delete()` lose `$path` (the cookie is `__Host-`, path `/`).
+Each callback counts in the login budget of the client IP address. Needs `allow_url_fopen`.
+
+### ⚠️ Rate limits
+
+- `LoginTarget::remote()` and `shared()` require `rateLimiter:` (`$app->getRateLimiter()`, `null` as opt-out): 120
+  redirects per client in 10 minutes (`redirectLimit:`). `createLoginUri()` returns `?string`.
+- `LoginRateLimit::consumeCode()` and `Authenticator::consumeCodeAttempt()` require `userName:`, the pending user
+  from the session (never from the form); codes are also limited per account (`codeAccountLimits:`, default 10 per
+  hour). Invalidate a code after a few wrong tries.
+
+### ⚠️ Sessions
+
+- The session cookie is `__Host-<individualName or PHPSESSID>` (path `/`, no domain). `individualName` must match
+  `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. JavaScript or proxies that read the cookie by name use the new name.
+- Sessions end 12 hours after their start (`SessionSettings(maxAbsoluteLifeTime:)`, at least `maxLifeTime`).
+
+### ⚠️ HSTS on every response
+
+`HttpResponse::createResponseFromString()`, `createResponseFromFilePath()`, `FileHandler::output()`,
+`CsvFile::pushDownloadAndExit()` and `DbResultTable::exportCsv()` require `securityHeaderSettings:`, so JSON, text and
+files send the same `Strict-Transport-Security` as the pages. In a view: `$this->context->securityHeaderSettings`
+(`null`: no HSTS header).
+
+### ⚠️ Other breaking changes
+
+- `HtmlSanitizer` always removes `iframe`, `noscript`, `noembed`, `noframes`, `xmp` and `plaintext` with their
+  content; listing them in `allowedTags` throws.
+- `NavigationItem` encodes `href`: pass plain URLs (`&`, not `&amp;`).
+- `loadSubTpl` with a path from the template data throws unless it is an `.html` file below the base directory of
+  the project. `TemplateTagCollection::createDefault()` requires `templateBaseDirectory:`.
+- HTML pages send `Cross-Origin-Opener-Policy: same-origin`, a restrictive `Permissions-Policy` and
+  `X-Frame-Options`. Pages with payment popups, camera or geolocation configure them with
+  `App::withSecurityHeaders(new SecurityHeaderSettings(…))`.
+- Mailbox: `fetchMessage()` throws `ImapMessageTooLargeException` above `ImapSettings::$maxMessageBytes` (new, default
+  25 MB); catch it and move the mail.
+
+### Other changes
+
+- The pointer of a `FileField` contains a hash of its rules: uploads of a form open during the update are lost once.
+- A form submit rejected as spam deletes the uploads of that request (`FileField::discardNewUploads()`). With a
+  `FormRateLimit`, an accepted submit uses up its render time; forms rendered before the update count as expired
+  once.
+- New `PublicHostResolver` and `PublicIpAddress::isPublic()` for URLs from users; pinned cURL requests abort on any
+  other address and ignore proxy variables.
+- New optional `DbSettings(tlsCaFile:)` / `.env.php` key `db.<name>.tlsCaFile` for database servers on other hosts.
+  Settings hide the password in dumps.
+- New `JsonUtils::convertToJsonForHtml()` for JSON inside HTML.
+- Logs: POST values and SMTP message contents are no longer logged; log lines escape line breaks and control
+  characters.
+- SMTP and IMAP require TLS 1.2 or newer.
+- Template cache, log and Core directories are created with `0750` (files `0640`): if the deploy user also writes
+  there, clear the cache as the PHP user.
+- The account key of the login rate limit is normalized (accents, case): running windows start fresh.
 

@@ -37,6 +37,8 @@ final readonly class TemplateRenderer
         $this->engine = TemplateEngineFactory::create(
             cacheDirectory: $this->workDirectory->cacheDirectory,
             templateBaseDirectory: $this->workDirectory->templateDirectory,
+            // The fixtures and the example templates of the repository
+            subTemplateBaseDirectory: dirname(path: __DIR__, levels: 3),
             snippetsDirectory: $snippetsDirectory,
             localeHandler: $localeHandler,
             ownTags: $ownTags,

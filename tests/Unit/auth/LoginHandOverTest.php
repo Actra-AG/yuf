@@ -206,7 +206,8 @@ final class LoginHandOverTest extends TestCase
 
         $cookie = $this->cookieWriter->setCookies[0] ?? null;
         $this->assertNotNull($cookie);
-        $this->assertSame([LoginHandOverTest::COOKIE, 900, '/'], [$cookie['name'], $cookie['maxAge'], $cookie['path']]);
+        // The writer always sends path "/"
+        $this->assertSame([LoginHandOverTest::COOKIE, 900], [$cookie['name'], $cookie['maxAge']]);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/D', $cookie['value']);
     }
 

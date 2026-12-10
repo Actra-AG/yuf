@@ -48,11 +48,12 @@ without a constructor argument: `App::withRepositories()` in the front controlle
 'db.main.userName' => 'db',
 'db.main.password' => 'db',
 'db.main.timeZone' => null, // optional, default: defaultTimeZone; null: the zone of the server (see Connection)
+'db.main.tlsCaFile' => '/etc/ssl/db-ca.pem', // optional, remote server only: TLS with verified certificate
 
 // public/index.php
 App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     ->withRepositories()
-    ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+    ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
     ->run();
 
 // a view

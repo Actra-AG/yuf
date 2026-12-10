@@ -9,6 +9,7 @@
 !/.gitattributes
 !/.github/
 !/.github/workflows/
+!/.github/workflows/check.yml
 !/.github/workflows/release.yml
 !/.gitignore
 !/.php-cs-fixer.dist.php

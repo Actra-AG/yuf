@@ -12,6 +12,7 @@ namespace actra\yuf\tests\Unit\db;
 use actra\yuf\db\DbSettings;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class DbSettingsTest extends TestCase
@@ -243,6 +244,38 @@ final class DbSettingsTest extends TestCase
             'line break' => ["example.com\n", 'must not contain ";" or control characters'],
             'null byte' => ["example\0.com", 'must not contain ";" or control characters'],
         ];
+    }
+
+    public function testPasswordIsHiddenInDumps(): void
+    {
+        $settings = new DbSettings(
+            hostName: 'db.example.com',
+            databaseName: 'app',
+            userName: 'app_user',
+            password: 'not-a-real-password',
+            timeZone: null,
+        );
+
+        $dump = print_r(value: $settings, return: true) . var_export(value: $settings->__debugInfo(), return: true);
+
+        $this->assertStringNotContainsString('not-a-real-password', $dump);
+        $this->assertStringContainsString('(hidden)', $dump);
+    }
+
+    #[TestWith([''])]
+    #[TestWith(["/etc/ssl/ca.pem\n"])]
+    public function testInvalidTlsCaFileThrows(string $tlsCaFile): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new DbSettings(
+            hostName: 'db.example.com',
+            databaseName: 'app',
+            userName: 'app_user',
+            password: 'not-a-real-password',
+            timeZone: null,
+            tlsCaFile: $tlsCaFile,
+        );
     }
 
     public function testMessageNamesTheInvalidSettingButNotThePassword(): void

@@ -33,6 +33,7 @@ use actra\yuf\mailer\SmtpEncryptionEnum;
 use actra\yuf\mailer\SmtpMailer;
 use actra\yuf\security\CspPolicySettings;
 use actra\yuf\security\RateLimiter;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\session\AbstractSessionHandler;
 use actra\yuf\session\SessionSettings;
 use actra\yuf\template\tag\TemplateTag;
@@ -70,6 +71,7 @@ final readonly class App
         private array $languages = [],
         private array $routes = [],
         private ?CspPolicySettings $cspPolicySettings = new CspPolicySettings(),
+        private SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
         private bool $hasSession = true,
         private ?AbstractSessionHandler $sessionHandler = null,
         private ?Logger $logger = null,
@@ -174,6 +176,8 @@ final readonly class App
      * `<viewClassPrefix>\view\<viewGroup>\php\<file title>`, if it exists. The first HTML route of each language is the
      * one that "/" redirects to; without one, the first HTML route with `usesRequestLanguage`.
      *
+     * @param bool $requiresLogin Every page needs a logged-in user, checked before the view (login page or 401; the
+     *     login page itself and `publicFileTitles` are exempt); `false`: a public route (see `Route`)
      * @param string $defaultFileTitle The page of a request of the path itself (`/news/`), without extension
      * @param ?string $languageCode A language added with `withLanguage()`; `null`: the first language (if any)
      * @param ?ViewFactory $viewFactory Creates the views instead of the class name convention (e.g. a `ViewMap`)
@@ -190,6 +194,8 @@ final readonly class App
      *     otherwise they are refused before the view (see `Route`)
      * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches
      *     directly, e.g. `['loginShared']` (see `Route`)
+     * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login, e.g.
+     *     `['passwordReset']` (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -197,6 +203,7 @@ final readonly class App
     public function withHtmlRoute(
         string $path,
         string $viewGroup,
+        bool $requiresLogin,
         string $defaultFileTitle = 'index',
         ?string $languageCode = null,
         ?ViewFactory $viewFactory = null,
@@ -206,6 +213,7 @@ final readonly class App
         ?bool $requiresStrictContext = null,
         bool $acceptsCrossSitePost = false,
         array $unguardedFileTitles = [],
+        array $publicFileTitles = [],
     ): App {
         $language = $this->resolveRouteLanguage(languageCode: $languageCode, usesRequestLanguage: $usesRequestLanguage);
         $isDefaultRoute = $usesRequestLanguage
@@ -216,6 +224,7 @@ final readonly class App
             route: new Route(
                 path: $path,
                 viewDirectory: $this->core->viewDirectory,
+                requiresLogin: $requiresLogin,
                 viewClassPrefix: $this->viewClassPrefix,
                 viewGroup: $viewGroup,
                 defaultFileName: $fileExtension->createFileName(fileTitle: $defaultFileTitle),
@@ -229,6 +238,7 @@ final readonly class App
                 requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
                 acceptsCrossSitePost: $acceptsCrossSitePost,
                 unguardedFileTitles: $unguardedFileTitles,
+                publicFileTitles: $publicFileTitles,
             ),
         );
     }
@@ -237,6 +247,8 @@ final readonly class App
      * Adds a route of other files (CSV export, PDF, JSON): only requests with the extension of the content type are
      * accepted. Never the target of "/".
      *
+     * @param bool $requiresLogin Every page needs a logged-in user, checked before the view (login page or 401; the
+     *     login page itself and `publicFileTitles` are exempt); `false`: a public route (see `Route`)
      * @param ?string $languageCode A language added with `withLanguage()`; `null`: the first language (if any)
      * @param bool $usesRequestLanguage The language is resolved per request (see `withRequestLanguageProvider()`)
      *     instead of `languageCode`
@@ -247,6 +259,8 @@ final readonly class App
      *     otherwise they are refused before the view (see `Route`)
      * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches
      *     directly, e.g. `['loginShared']` (see `Route`)
+     * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login, e.g.
+     *     `['passwordReset']` (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -254,6 +268,7 @@ final readonly class App
     public function withFileRoute(
         string $path,
         string $viewGroup,
+        bool $requiresLogin,
         ContentType $contentType,
         string $defaultFileName = '',
         ?string $languageCode = null,
@@ -262,11 +277,13 @@ final readonly class App
         ?bool $requiresStrictContext = null,
         bool $acceptsCrossSitePost = false,
         array $unguardedFileTitles = [],
+        array $publicFileTitles = [],
     ): App {
         return $this->withRoute(
             route: new Route(
                 path: $path,
                 viewDirectory: $this->core->viewDirectory,
+                requiresLogin: $requiresLogin,
                 viewClassPrefix: $this->viewClassPrefix,
                 viewGroup: $viewGroup,
                 defaultFileName: $defaultFileName,
@@ -281,6 +298,7 @@ final readonly class App
                 requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
                 acceptsCrossSitePost: $acceptsCrossSitePost,
                 unguardedFileTitles: $unguardedFileTitles,
+                publicFileTitles: $publicFileTitles,
             ),
         );
     }
@@ -289,6 +307,8 @@ final readonly class App
      * Adds a route of JSON responses whose paths have no extension (`/api/v1/domains`, a webhook, a cron call): a path
      * with an extension (`.json`, `.html`) is a 404. Never the target of "/".
      *
+     * @param bool $requiresLogin Every page needs a logged-in user, checked before the view (login page or 401; the
+     *     login page itself and `publicFileTitles` are exempt); `false`: a public route (see `Route`)
      * @param ?string $languageCode A language added with `withLanguage()`; `null`: the first language (if any)
      * @param bool $usesRequestLanguage The language is resolved per request (see `withRequestLanguageProvider()`)
      *     instead of `languageCode`
@@ -299,6 +319,8 @@ final readonly class App
      *     otherwise they are refused before the view (see `Route`)
      * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches
      *     directly, e.g. `['loginShared']` (see `Route`)
+     * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login, e.g.
+     *     `['passwordReset']` (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -306,6 +328,7 @@ final readonly class App
     public function withJsonRoute(
         string $path,
         string $viewGroup,
+        bool $requiresLogin,
         string $defaultFileName = '',
         ?string $languageCode = null,
         ?ViewFactory $viewFactory = null,
@@ -313,11 +336,13 @@ final readonly class App
         ?bool $requiresStrictContext = null,
         bool $acceptsCrossSitePost = false,
         array $unguardedFileTitles = [],
+        array $publicFileTitles = [],
     ): App {
         return $this->withRoute(
             route: new Route(
                 path: $path,
                 viewDirectory: $this->core->viewDirectory,
+                requiresLogin: $requiresLogin,
                 viewClassPrefix: $this->viewClassPrefix,
                 viewGroup: $viewGroup,
                 defaultFileName: $defaultFileName,
@@ -332,6 +357,7 @@ final readonly class App
                 requiresStrictContext: $requiresStrictContext ?? $this->requiresStrictContextByDefault,
                 acceptsCrossSitePost: $acceptsCrossSitePost,
                 unguardedFileTitles: $unguardedFileTitles,
+                publicFileTitles: $publicFileTitles,
             ),
         );
     }
@@ -402,6 +428,8 @@ final readonly class App
             route: new Route(
                 path: $path,
                 viewDirectory: $core->viewDirectory,
+                // Also before a login (the language of the login page)
+                requiresLogin: false,
                 viewCallback: static function () use ($core, $defaultPath): never {
                     $session = $core->session ?? throw new LogicException(
                         message: 'The language switcher needs a session: remove withoutSession().',
@@ -470,6 +498,15 @@ final readonly class App
     public function withCsp(?CspPolicySettings $cspPolicySettings): App
     {
         return clone($this, ['cspPolicySettings' => $cspPolicySettings]);
+    }
+
+    /**
+     * The security headers of the pages next to the CSP (default: COOP `same-origin`, a restrictive Permissions-Policy,
+     * HSTS without `includeSubDomains`).
+     */
+    public function withSecurityHeaders(SecurityHeaderSettings $securityHeaderSettings): App
+    {
+        return clone($this, ['securityHeaderSettings' => $securityHeaderSettings]);
     }
 
     /** No PHP session (and therefore no CSRF tokens and no login) */
@@ -657,14 +694,16 @@ final readonly class App
 
     /**
      * Adds the languages to `Core` and prepares the response with `Core::prepareHttpResponse()`. Without any route,
-     * `app/view/frontend/` is served at "/" (`withHtmlRoute(path: '/', viewGroup: 'frontend')`).
+     * `app/view/frontend/` is served at "/" (`withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)`).
      *
      * @throws LogicException if called twice (also on another copy of this `App`)
      * @throws InvalidArgumentException for an invalid template tag name
      */
     public function prepare(): HttpResponse
     {
-        $app = $this->routes === [] ? $this->withHtmlRoute(path: '/', viewGroup: 'frontend') : $this;
+        $app = $this->routes === []
+            ? $this->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
+            : $this;
         foreach ($app->languages as $language) {
             if (!$app->core->availableLanguages->hasLanguage(languageCode: $language->code)) {
                 $app->core->availableLanguages->add(language: $language);
@@ -683,6 +722,7 @@ final readonly class App
             hostPolicy: $app->hostPolicy,
             repositories: $app->repositories,
             projectContext: $app->projectContext,
+            securityHeaderSettings: $app->securityHeaderSettings,
         );
     }
 

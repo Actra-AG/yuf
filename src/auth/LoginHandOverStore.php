@@ -139,7 +139,6 @@ final readonly class LoginHandOverStore
             name: LoginHandOverStore::BROWSER_COOKIE_NAME,
             value: $secret,
             maxAgeInSeconds: LoginHandOverStore::BROWSER_COOKIE_LIFETIME_IN_SECONDS,
-            path: '/',
         );
 
         return LoginHandOverStore::hash(secret: $secret);

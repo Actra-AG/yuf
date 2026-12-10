@@ -32,6 +32,7 @@ use PHPUnit\Framework\TestCase;
 final class StrictCompanionTest extends TestCase
 {
     private const string SESSION_NAME = 'yufTestSession';
+    private const string COOKIE_NAME = '__Host-' . StrictCompanionTest::SESSION_NAME;
     private const string COMPANION_NAME = '__Host-yufTestSession-strict';
     private const string SESSION_ID = '0123456789abcdef0123456789abcdef';
     private const string COMPANION = 'companion-value-of-the-browser';
@@ -65,6 +66,7 @@ final class StrictCompanionTest extends TestCase
     {
         $handlerData = [
             'sessionCreated' => $sessionCreated,
+            'sessionStarted' => $sessionCreated,
             'trustedRemoteAddress' => '192.0.2.1',
             'trustedUserAgent' => 'Browser',
             'lastActivity' => StrictCompanionTest::NOW - 100,
@@ -92,8 +94,8 @@ final class StrictCompanionTest extends TestCase
         SameSiteModeEnum $sameSiteMode = SameSiteModeEnum::LAX_WITH_STRICT_COMPANION,
         string $fetchSite = '',
     ): FileSessionHandler {
-        if (array_key_exists(key: StrictCompanionTest::SESSION_NAME, array: $cookies)) {
-            $_COOKIE[StrictCompanionTest::SESSION_NAME] = $cookies[StrictCompanionTest::SESSION_NAME];
+        if (array_key_exists(key: StrictCompanionTest::COOKIE_NAME, array: $cookies)) {
+            $_COOKIE[StrictCompanionTest::COOKIE_NAME] = $cookies[StrictCompanionTest::COOKIE_NAME];
         }
 
         return new FileSessionHandler(
@@ -120,7 +122,7 @@ final class StrictCompanionTest extends TestCase
      */
     private function sessionCookies(?string $companion): array
     {
-        $cookies = [StrictCompanionTest::SESSION_NAME => StrictCompanionTest::SESSION_ID];
+        $cookies = [StrictCompanionTest::COOKIE_NAME => StrictCompanionTest::SESSION_ID];
         if ($companion !== null) {
             $cookies[StrictCompanionTest::COMPANION_NAME] = $companion;
         }
@@ -610,7 +612,7 @@ final class StrictCompanionTest extends TestCase
         $nextHandler = $this->createHandler(
             method: RequestMethodEnum::POST,
             cookies: [
-                StrictCompanionTest::SESSION_NAME => $newSessionId,
+                StrictCompanionTest::COOKIE_NAME => $newSessionId,
                 StrictCompanionTest::COMPANION_NAME => StrictCompanionTest::COMPANION,
             ],
         );
@@ -650,7 +652,7 @@ final class StrictCompanionTest extends TestCase
         }
         $sessionHandler = $this->createHandler(
             method: RequestMethodEnum::POST,
-            cookies: [StrictCompanionTest::SESSION_NAME => $cookieSessionId],
+            cookies: [StrictCompanionTest::COOKIE_NAME => $cookieSessionId],
         );
 
         $sessionHandler->ensureStarted();

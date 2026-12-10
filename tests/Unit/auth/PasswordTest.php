@@ -104,6 +104,7 @@ final class PasswordTest extends TestCase
         $password = new Password(salt: '', hash: password_hash(password: 'secret', algo: PASSWORD_BCRYPT));
 
         $this->assertTrue($password->isValid(rawPassword: 'secret'));
+        $this->assertFalse($password->isValid(rawPassword: 'other'));
         $this->assertTrue($password->needsRehash());
     }
 

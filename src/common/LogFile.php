@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace actra\yuf\common;
 
 use actra\yuf\clock\Clock;
+use actra\yuf\core\RequestLogFormatter;
 use RuntimeException;
 
 final class LogFile
@@ -45,6 +46,10 @@ final class LogFile
         $this->stream = $stream;
     }
 
+    /**
+     * Writes the line with a timestamp; line breaks and other control characters are written as `\n`, `\r`, `\xNN`,
+     * so a value from a request or a mail cannot forge a further line.
+     */
     public function write(string $line): void
     {
         $now = $this->clock->now();
@@ -52,7 +57,7 @@ final class LogFile
         $timestamp = $now->format(format: 'Y-m-d H:i:s') . ',' . $now->format(format: 'u') . '00';
         fwrite(
             stream: $this->stream,
-            data: $timestamp . ' - ' . $line . PHP_EOL,
+            data: $timestamp . ' - ' . RequestLogFormatter::escapeControlCharacters(text: $line) . PHP_EOL,
         );
     }
 
@@ -64,7 +69,7 @@ final class LogFile
         if (is_dir(filename: $path)) {
             return;
         }
-        if (!Directory::create(path: $path, permissions: 0o777, recursive: false)) {
+        if (!Directory::create(path: $path, permissions: 0o750, recursive: false)) {
             throw new RuntimeException(message: 'Cannot create log directory "' . $path . '".');
         }
     }

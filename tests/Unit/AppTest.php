@@ -135,7 +135,7 @@ final class AppTest extends TestCase
     public function testHtmlRouteServesItsViewGroup(): void
     {
         $httpResponse = $this->createApp(uri: '/pages/sample.html')
-            ->withHtmlRoute(path: '/pages/', viewGroup: 'frontend')
+            ->withHtmlRoute(path: '/pages/', viewGroup: 'frontend', requiresLogin: false)
             ->prepare();
 
         $this->assertSame('<p>Hello</p>', $httpResponse->getContentString());
@@ -145,7 +145,7 @@ final class AppTest extends TestCase
     {
         $httpResponse = $this->createApp(uri: '/repositoriesclass.html')
             ->withRepositories()
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
             ->prepare();
 
         $this->assertSame(Repositories::class, $httpResponse->getContentString());
@@ -155,7 +155,7 @@ final class AppTest extends TestCase
     {
         $httpResponse = $this->createApp(uri: '/repositoriesclass.html')
             ->withRepositories(class: SqliteRepositories::class)
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
             ->prepare();
 
         $this->assertSame(SqliteRepositories::class, $httpResponse->getContentString());
@@ -164,7 +164,7 @@ final class AppTest extends TestCase
     public function testViewTakesThePathVarsOfItsConstant(): void
     {
         $httpResponse = $this->createApp(uri: '/pathvarsone-5.html')
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
             ->prepare();
 
         $this->assertSame('5', $httpResponse->getContentString());
@@ -174,7 +174,7 @@ final class AppTest extends TestCase
     {
         $this->expectException(NotFoundException::class);
         $this->createApp(uri: '/pathvarsone-5-6.html')
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
             ->prepare();
     }
 
@@ -182,7 +182,7 @@ final class AppTest extends TestCase
     {
         $httpResponse = $this->createApp(uri: '/projectcontextclass.html')
             ->withProjectContext(projectContext: new ArrayObject())
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
             ->prepare();
 
         $this->assertSame(ArrayObject::class, $httpResponse->getContentString());
@@ -193,7 +193,7 @@ final class AppTest extends TestCase
         $app = $this->createApp(uri: '/repositoriesclass.html')->withRepositories(class: SqliteRepositories::class);
 
         $this->assertInstanceOf(SqliteRepositories::class, $app->getRepositories());
-        $this->assertSame($app->getRepositories(), $app->withHtmlRoute(path: '/', viewGroup: 'frontend')->getRepositories());
+        $this->assertSame($app->getRepositories(), $app->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)->getRepositories());
     }
 
     public function testRepositoriesWithoutWithRepositoriesThrow(): void
@@ -204,7 +204,7 @@ final class AppTest extends TestCase
 
     public function testHtmlRouteAcceptsHtmlFilesOnly(): void
     {
-        $app = $this->createApp(uri: '/sample.txt')->withHtmlRoute(path: '/', viewGroup: 'frontend');
+        $app = $this->createApp(uri: '/sample.txt')->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false);
 
         $this->expectException(NotFoundException::class);
 
@@ -214,7 +214,7 @@ final class AppTest extends TestCase
     public function testHtmlRouteWithoutExtensionServesPathsWithoutExtension(): void
     {
         $httpResponse = $this->createApp(uri: '/sample')
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend', fileExtension: HtmlFileExtensionEnum::NONE)
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, fileExtension: HtmlFileExtensionEnum::NONE)
             ->prepare();
 
         $this->assertSame('<p>Hello</p>', $httpResponse->getContentString());
@@ -227,6 +227,7 @@ final class AppTest extends TestCase
             ->withHtmlRoute(
                 path: '/pages/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 defaultFileTitle: 'sample',
                 fileExtension: HtmlFileExtensionEnum::NONE,
             )
@@ -238,7 +239,7 @@ final class AppTest extends TestCase
     public function testHtmlRouteWithoutExtensionRejectsHtmlFiles(): void
     {
         $app = $this->createApp()
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend', fileExtension: HtmlFileExtensionEnum::NONE);
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, fileExtension: HtmlFileExtensionEnum::NONE);
 
         $this->expectException(NotFoundException::class);
 
@@ -247,7 +248,7 @@ final class AppTest extends TestCase
 
     public function testHtmlRouteRejectsPathsWithoutExtension(): void
     {
-        $app = $this->createApp(uri: '/sample')->withHtmlRoute(path: '/', viewGroup: 'frontend');
+        $app = $this->createApp(uri: '/sample')->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false);
 
         $this->expectException(NotFoundException::class);
 
@@ -257,7 +258,7 @@ final class AppTest extends TestCase
     public function testHtmlRouteServesTheDefaultFileTitleAtItsPath(): void
     {
         $httpResponse = $this->createApp(uri: '/pages/')
-            ->withHtmlRoute(path: '/pages/', viewGroup: 'frontend', defaultFileTitle: 'sample')
+            ->withHtmlRoute(path: '/pages/', viewGroup: 'frontend', requiresLogin: false, defaultFileTitle: 'sample')
             ->prepare();
 
         $this->assertSame('<p>Hello</p>', $httpResponse->getContentString());
@@ -267,7 +268,7 @@ final class AppTest extends TestCase
     {
         $redirect = $this->prepareRedirect(
             configure: static fn(App $app): App => $app
-                ->withHtmlRoute(path: '/pages/', viewGroup: 'frontend', defaultFileTitle: 'sample'),
+                ->withHtmlRoute(path: '/pages/', viewGroup: 'frontend', requiresLogin: false, defaultFileTitle: 'sample'),
             uri: '/pages/sample.html',
         );
 
@@ -281,6 +282,7 @@ final class AppTest extends TestCase
             configure: static fn(App $app): App => $app->withHtmlRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 defaultFileTitle: 'sample',
                 fileExtension: HtmlFileExtensionEnum::NONE,
             ),
@@ -296,6 +298,7 @@ final class AppTest extends TestCase
             ->withHtmlRoute(
                 path: '/pages/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 defaultFileTitle: 'sample',
                 redirectDefaultFileName: false,
             )
@@ -313,17 +316,20 @@ final class AppTest extends TestCase
             'html' => [static fn(App $app): App => $app->withHtmlRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 requiresStrictContext: true,
             ), '/sample.html'],
             'file' => [static fn(App $app): App => $app->withFileRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 contentType: ContentType::createTxt(),
                 requiresStrictContext: true,
             ), '/sample.txt'],
             'json' => [static fn(App $app): App => $app->withJsonRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 requiresStrictContext: true,
             ), '/sample'],
         ];
@@ -347,13 +353,14 @@ final class AppTest extends TestCase
     public static function defaultGuardedRouteProvider(): array
     {
         return [
-            'html' => [static fn(App $app): App => $app->withHtmlRoute(path: '/', viewGroup: 'frontend'), '/sample.html'],
+            'html' => [static fn(App $app): App => $app->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false), '/sample.html'],
             'file' => [static fn(App $app): App => $app->withFileRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 contentType: ContentType::createTxt(),
             ), '/sample.txt'],
-            'json' => [static fn(App $app): App => $app->withJsonRoute(path: '/', viewGroup: 'frontend'), '/sample'],
+            'json' => [static fn(App $app): App => $app->withJsonRoute(path: '/', viewGroup: 'frontend', requiresLogin: false), '/sample'],
             'language switch' => [
                 static fn(App $app): App => $app->withLanguageSwitchRoute(path: '/language/'),
                 '/language/',
@@ -377,7 +384,7 @@ final class AppTest extends TestCase
     {
         $app = $this->createAppWithoutStrictContext(uri: '/sample.html')
             ->withStrictContextByDefault()
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresStrictContext: false);
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, requiresStrictContext: false);
 
         $httpResponse = $app->prepare();
 
@@ -393,17 +400,20 @@ final class AppTest extends TestCase
             'html' => [static fn(App $app): App => $app->withHtmlRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 acceptsCrossSitePost: true,
             ), '/sample.html'],
             'file' => [static fn(App $app): App => $app->withFileRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 contentType: ContentType::createTxt(),
                 acceptsCrossSitePost: true,
             ), '/sample.txt'],
             'json' => [static fn(App $app): App => $app->withJsonRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 acceptsCrossSitePost: true,
             ), '/sample'],
         ];
@@ -448,7 +458,7 @@ final class AppTest extends TestCase
     {
         $app = $this->createAppWithoutStrictContext(uri: '/sample.html')
             ->withStrictContextByDefault()
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend', unguardedFileTitles: ['sample']);
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, unguardedFileTitles: ['sample']);
 
         $httpResponse = $app->prepare();
 
@@ -461,6 +471,7 @@ final class AppTest extends TestCase
             ->withHtmlRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 requiresStrictContext: true,
                 unguardedFileTitles: ['sample'],
             );
@@ -478,6 +489,7 @@ final class AppTest extends TestCase
         )->withHtmlRoute(
             path: '/',
             viewGroup: 'frontend',
+            requiresLogin: false,
             requiresStrictContext: true,
             unguardedFileTitles: ['sample'],
         );
@@ -488,7 +500,7 @@ final class AppTest extends TestCase
 
     public function testStrictContextByDefaultAfterTheRoutesThrows(): void
     {
-        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend');
+        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false);
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIsOrContains('call it before them');
@@ -510,7 +522,7 @@ final class AppTest extends TestCase
             method: $method,
             uri: $uri,
             headers: $headers,
-            cookies: ['PHPSESSID' => '0123456789abcdef0123456789abcdef'],
+            cookies: ['__Host-PHPSESSID' => '0123456789abcdef0123456789abcdef'],
         );
 
         return App::fromCore(
@@ -535,6 +547,7 @@ final class AppTest extends TestCase
         $app = $this->createApp()->withHtmlRoute(
             path: '/',
             viewGroup: 'frontend',
+            requiresLogin: false,
             viewFactory: new ViewMap()->add(
                 fileTitle: 'sample',
                 create: static function (ViewContext $context) use (&$created): BaseView {
@@ -553,7 +566,7 @@ final class AppTest extends TestCase
     public function testFileRouteAcceptsTheExtensionOfItsContentTypeOnly(): void
     {
         $app = $this->createApp(uri: '/export/sample.html')
-            ->withFileRoute(path: '/export/', viewGroup: 'frontend', contentType: ContentType::createCsv());
+            ->withFileRoute(path: '/export/', viewGroup: 'frontend', requiresLogin: false, contentType: ContentType::createCsv());
 
         $this->expectException(NotFoundException::class);
 
@@ -568,6 +581,7 @@ final class AppTest extends TestCase
             ->withJsonRoute(
                 path: '/api/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 viewFactory: new ViewMap()->add(
                     fileTitle: 'status',
                     create: static function (ViewContext $context) use (&$route): BaseView {
@@ -594,6 +608,7 @@ final class AppTest extends TestCase
         $app = $this->createApp(uri: '/api/status')->withJsonRoute(
             path: '/api/',
             viewGroup: 'frontend',
+            requiresLogin: false,
             viewFactory: new ViewMap()->add(
                 fileTitle: 'status',
                 create: static function (ViewContext $context): BaseView {
@@ -620,7 +635,7 @@ final class AppTest extends TestCase
 
     public function testJsonRouteRejectsPathsWithExtension(): void
     {
-        $app = $this->createApp(uri: '/api/status.json')->withJsonRoute(path: '/api/', viewGroup: 'frontend');
+        $app = $this->createApp(uri: '/api/status.json')->withJsonRoute(path: '/api/', viewGroup: 'frontend', requiresLogin: false);
 
         $this->expectException(NotFoundException::class);
 
@@ -648,9 +663,9 @@ final class AppTest extends TestCase
         $redirect = $this->prepareRedirect(
             configure: static fn(App $app): App => $app
                 ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
-                ->withFileRoute(path: '/export/', viewGroup: 'frontend', contentType: ContentType::createCsv())
-                ->withHtmlRoute(path: '/de/', viewGroup: 'frontend')
-                ->withHtmlRoute(path: '/backend/', viewGroup: 'frontend'),
+                ->withFileRoute(path: '/export/', viewGroup: 'frontend', requiresLogin: false, contentType: ContentType::createCsv())
+                ->withHtmlRoute(path: '/de/', viewGroup: 'frontend', requiresLogin: false)
+                ->withHtmlRoute(path: '/backend/', viewGroup: 'frontend', requiresLogin: false),
         );
 
         $this->assertSame('https://example.com/de/', $redirect->getHeader(key: 'Location'));
@@ -662,8 +677,8 @@ final class AppTest extends TestCase
             configure: static fn(App $app): App => $app
                 ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
                 ->withLanguage(code: 'en', locale: 'en_US.UTF-8')
-                ->withHtmlRoute(path: '/de/', viewGroup: 'frontend')
-                ->withHtmlRoute(path: '/en/', viewGroup: 'frontend', languageCode: 'en'),
+                ->withHtmlRoute(path: '/de/', viewGroup: 'frontend', requiresLogin: false)
+                ->withHtmlRoute(path: '/en/', viewGroup: 'frontend', requiresLogin: false, languageCode: 'en'),
             acceptLanguage: 'en',
         );
 
@@ -677,6 +692,7 @@ final class AppTest extends TestCase
             route: new Route(
                 path: '/',
                 viewDirectory: $app->core->viewDirectory,
+                requiresLogin: false,
                 viewCallback: static fn(): string => 'Hallo',
                 defaultContentType: ContentType::createTxt(),
                 language: $app->getLanguage(code: 'de'),
@@ -688,7 +704,7 @@ final class AppTest extends TestCase
 
     public function testLanguageAfterARouteThrows(): void
     {
-        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend');
+        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false);
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs(
@@ -718,7 +734,7 @@ final class AppTest extends TestCase
             'The language "fr" is not added: call withLanguage(code: \'fr\', locale: …) first.',
         );
 
-        $app->withHtmlRoute(path: '/fr/', viewGroup: 'frontend', languageCode: 'fr');
+        $app->withHtmlRoute(path: '/fr/', viewGroup: 'frontend', requiresLogin: false, languageCode: 'fr');
     }
 
     public function testOwnRouteWithAnotherLanguageObjectThrows(): void
@@ -735,6 +751,7 @@ final class AppTest extends TestCase
             route: new Route(
                 path: '/',
                 viewDirectory: $app->core->viewDirectory,
+                requiresLogin: false,
                 language: new Language(code: 'de', locale: 'de_CH.UTF-8'),
             ),
         );
@@ -744,7 +761,7 @@ final class AppTest extends TestCase
     {
         $app = $this->createApp()
             ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend');
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false);
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs(
@@ -755,6 +772,7 @@ final class AppTest extends TestCase
             route: new Route(
                 path: '/de/',
                 viewDirectory: $app->core->viewDirectory,
+                requiresLogin: false,
                 isDefaultForLanguage: true,
                 language: $app->getLanguage(code: 'de'),
             ),
@@ -763,12 +781,12 @@ final class AppTest extends TestCase
 
     public function testSamePathTwiceThrows(): void
     {
-        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend');
+        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false);
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs('There is already a route with the path "/".');
 
-        $app->withHtmlRoute(path: '/', viewGroup: 'backend');
+        $app->withHtmlRoute(path: '/', viewGroup: 'backend', requiresLogin: false);
     }
 
     public function testWithCspNullSendsNoCspHeader(): void
@@ -941,7 +959,7 @@ final class AppTest extends TestCase
         $app = $this->createApp()->withSessionHandler(sessionHandler: $sessionHandler);
 
         $app->withoutSession();
-        $app->withHtmlRoute(path: '/other/', viewGroup: 'frontend');
+        $app->withHtmlRoute(path: '/other/', viewGroup: 'frontend', requiresLogin: false);
         $app->prepare();
 
         $this->assertSame($sessionHandler, $app->core->sessionHandler);
@@ -967,6 +985,7 @@ final class AppTest extends TestCase
             ->withHtmlRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 viewFactory: new ViewMap()->add(
                     fileTitle: 'sample',
                     create: static function (ViewContext $context) use (&$navigation): BaseView {
@@ -1019,6 +1038,7 @@ final class AppTest extends TestCase
             ->withHtmlRoute(
                 path: '/',
                 viewGroup: 'frontend',
+                requiresLogin: false,
                 viewFactory: new ViewMap()->add(
                     fileTitle: 'status',
                     create: static function (ViewContext $context) use (&$locale, &$route): BaseView {
@@ -1051,7 +1071,7 @@ final class AppTest extends TestCase
         $httpResponse = $this->createApp(uri: '/sample.html', acceptLanguage: 'en')
             ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
             ->withLanguage(code: 'en', locale: 'en_US.UTF-8')
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend', usesRequestLanguage: true)
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, usesRequestLanguage: true)
             ->prepare();
 
         $this->assertSame('en', $httpResponse->getHeader(key: 'Content-Language'));
@@ -1063,18 +1083,19 @@ final class AppTest extends TestCase
 
         $this->expectException(LogicException::class);
 
-        $app->withJsonRoute(path: '/api/', viewGroup: 'frontend', languageCode: 'de', usesRequestLanguage: true);
+        $app->withJsonRoute(path: '/api/', viewGroup: 'frontend', requiresLogin: false, languageCode: 'de', usesRequestLanguage: true);
     }
 
     public function testSecondDefaultRouteWithRequestLanguageThrows(): void
     {
-        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend', usesRequestLanguage: true);
+        $app = $this->createApp()->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, usesRequestLanguage: true);
 
         $this->expectException(LogicException::class);
 
         $app->withRoute(route: new Route(
             path: '/other/',
             viewDirectory: $app->core->viewDirectory,
+            requiresLogin: false,
             isDefaultForLanguage: true,
             usesRequestLanguage: true,
         ));
@@ -1085,8 +1106,8 @@ final class AppTest extends TestCase
         $redirect = $this->prepareRedirect(
             configure: static fn(App $app): App => $app
                 ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
-                ->withHtmlRoute(path: '/backend/', viewGroup: 'frontend', usesRequestLanguage: true)
-                ->withHtmlRoute(path: '/other/', viewGroup: 'frontend', usesRequestLanguage: true),
+                ->withHtmlRoute(path: '/backend/', viewGroup: 'frontend', requiresLogin: false, usesRequestLanguage: true)
+                ->withHtmlRoute(path: '/other/', viewGroup: 'frontend', requiresLogin: false, usesRequestLanguage: true),
         );
 
         $this->assertSame('https://example.com/backend/', $redirect->getHeader(key: 'Location'));
@@ -1113,7 +1134,7 @@ final class AppTest extends TestCase
                     ->withSessionHandler(sessionHandler: $sessionHandler)
                     ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
                     ->withLanguage(code: 'en', locale: 'en_US.UTF-8')
-                    ->withHtmlRoute(path: '/', viewGroup: 'frontend', usesRequestLanguage: true)
+                    ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, usesRequestLanguage: true)
                     ->withLanguageSwitchRoute(path: '/language/');
                 $app->prepare();
             },

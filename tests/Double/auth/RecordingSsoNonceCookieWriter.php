@@ -17,20 +17,20 @@ use Override;
  */
 final class RecordingSsoNonceCookieWriter implements SsoNonceCookieWriter
 {
-    /** @var list<array{name: string, value: string, maxAge: int, path: string}> */
+    /** @var list<array{name: string, value: string, maxAge: int}> */
     public array $setCookies = [];
-    /** @var list<array{name: string, path: string}> */
+    /** @var list<string> */
     public array $deletedCookies = [];
 
     #[Override]
-    public function set(string $name, string $value, int $maxAgeInSeconds, string $path): void
+    public function set(string $name, string $value, int $maxAgeInSeconds): void
     {
-        $this->setCookies[] = ['name' => $name, 'value' => $value, 'maxAge' => $maxAgeInSeconds, 'path' => $path];
+        $this->setCookies[] = ['name' => $name, 'value' => $value, 'maxAge' => $maxAgeInSeconds];
     }
 
     #[Override]
-    public function delete(string $name, string $path): void
+    public function delete(string $name): void
     {
-        $this->deletedCookies[] = ['name' => $name, 'path' => $path];
+        $this->deletedCookies[] = $name;
     }
 }

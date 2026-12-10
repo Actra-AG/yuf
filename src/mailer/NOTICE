@@ -1,0 +1,9 @@
+yuf mailer (src/mailer/)
+
+The SMTP and MIME classes marked in their headers are derived from PHPMailer, https://github.com/PHPMailer/PHPMailer,
+licensed under the GNU Lesser General Public License, Version 2.1 (full text in the file LICENSE in this folder).
+
+Upstream version: taken over before February 2026; the exact release was not recorded. Security advisories of
+PHPMailer are not reported for this copy (no Composer package): follow them by hand and record the release here when
+code is updated from upstream.
+Advisories checked up to: 10.12.2026.

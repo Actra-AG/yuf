@@ -216,11 +216,12 @@ final readonly class MailMimeBody
 
     private function quotedString(string $string): string
     {
-        if (preg_match(pattern: '/[ ()<>@,;:"\/\[\]?=]/', subject: $string) !== 1) {
+        if (preg_match(pattern: '/[ ()<>@,;:"\\\\\/\[\]?=]/', subject: $string) !== 1) {
             return $string;
         }
 
-        // The string contains characters that need quoting: double quote it and escape the double quotes
-        return '"' . str_replace(search: '"', replace: '\\"', subject: $string) . '"';
+        // The string contains characters that need quoting: double quote it and escape backslashes and double quotes
+        // (RFC 2045 quoted-string), so no backslash can escape the closing quote
+        return '"' . addcslashes(string: $string, characters: '\\"') . '"';
     }
 }

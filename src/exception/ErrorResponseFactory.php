@@ -15,6 +15,7 @@ use actra\yuf\core\HttpResponse;
 use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\response\HttpErrorResponseContent;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\security\SecurityHeaderSettings;
 use ArrayObject;
 
 /**
@@ -29,6 +30,7 @@ final readonly class ErrorResponseFactory
         private HttpRequest $httpRequest,
         private ?CspPolicySettings $cspPolicySettings,
         private string $cspNonce,
+        private SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
     ) {}
 
     /**
@@ -56,6 +58,7 @@ final readonly class ErrorResponseFactory
                 )->content,
                 contentType: $contentType,
                 httpRequest: $this->httpRequest,
+                securityHeaderSettings: $this->securityHeaderSettings,
             ),
             ErrorOutputFormatEnum::TEXT => HttpResponse::createResponseFromString(
                 httpStatusCode: $httpStatusCode,
@@ -66,6 +69,7 @@ final readonly class ErrorResponseFactory
                 )->content,
                 contentType: $contentType,
                 httpRequest: $this->httpRequest,
+                securityHeaderSettings: $this->securityHeaderSettings,
             ),
             ErrorOutputFormatEnum::HTML => HttpResponse::createHtmlResponse(
                 httpStatusCode: $httpStatusCode,
@@ -74,6 +78,7 @@ final readonly class ErrorResponseFactory
                 nonce: $this->cspNonce,
                 httpRequest: $this->httpRequest,
                 languageCode: $languageCode,
+                securityHeaderSettings: $this->securityHeaderSettings,
             ),
         };
     }

@@ -43,7 +43,14 @@ $mailbox->open(settings: $settings);
 try {
     $mailbox->selectFolder(name: 'INBOX');
     foreach ($mailbox->findUids(limit: 100) as $uid) {
-        $mail = $mailbox->fetchMessage(uid: $uid);
+        try {
+            $mail = $mailbox->fetchMessage(uid: $uid);
+        } catch (ImapMessageTooLargeException) {
+            // Move it aside, otherwise it blocks every later run
+            $mailbox->moveMessage(uid: $uid, targetFolder: 'INBOX.TooLarge');
+
+            continue;
+        }
         // … process $mail
         $mailbox->moveMessage(uid: $uid, targetFolder: 'INBOX.Processed');
     }
@@ -54,8 +61,10 @@ try {
 
 - `findUids()` returns the UIDs of the selected folder, oldest first, at most `$limit`; messages marked as deleted are
   skipped. Process a large folder in several runs.
-- `fetchMessage()` reads the whole message without marking it as seen (`BODY.PEEK[]`). Messages larger than 64 MB are
-  refused.
+- `fetchMessage()` reads the whole message without marking it as seen (`BODY.PEEK[]`). It checks the size first
+  (`RFC822.SIZE`): a message larger than `ImapSettings::$maxMessageBytes` (default 25 MB, at most 64 MB) is not
+  fetched, `ImapMessageTooLargeException` (with `uid`, `size`, `maxBytes`) is thrown; move it to another folder.
+  The parser reads at most 1000 parts per multipart and per message and ignores the rest.
 - `moveMessage()` uses `UID MOVE` (RFC 6851). Servers without `MOVE` need `UIDPLUS`: the message is copied, marked as
   deleted and removed with `UID EXPUNGE`, so other messages marked as deleted stay untouched. The target folder must
   exist. Folder names are UTF-8 with the hierarchy separator of the server (Dovecot: `INBOX.Processed` or
@@ -79,6 +88,10 @@ a malformed message never throws, what cannot be read is `null` or empty.
 | `htmlBody`    | the first inline `text/html` part, `null` without one; untrusted, see below                        |
 | `attachments` | `list<ReceivedAttachment>`: every other part (attachments, inline images), see below               |
 | `rawMessage`  | the message as the server sent it                                                                 |
+
+`from` and every other header are what the sender wrote: a received mail is not authenticated (no DKIM, SPF or DMARC
+check). Never grant rights or change data because of the sender address alone; use a secret in the mail (a token in
+the address or the subject) or a confirmation by the user.
 
 The bodies are decoded (quoted-printable, base64, 7bit/8bit) and converted from their charset (ISO-8859-1 as
 Windows-1252, unknown charsets as UTF-8 or Windows-1252). The text version of HTML has no

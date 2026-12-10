@@ -17,7 +17,7 @@ use RuntimeException;
 use SensitiveParameter;
 
 /**
- * An ID token of the Microsoft identity platform (v2.0, `response_type=id_token`). The token is only accepted if
+ * An ID token of the Microsoft identity platform (v2.0, from the token endpoint of the code flow). The token is only accepted if
  * the algorithm is RS256 (a fixed value, never the one the token asks for), the signature matches a key of the tenant,
  * and `nbf`, `iat`, `exp`, `aud` (the client), `tid` (the tenant), `oid` (a GUID), `iss` (the v2.0 issuer of the
  * tenant) and `nonce` (the one of the login request, at least 32 characters) are right. The signing keys are cached in
@@ -28,7 +28,7 @@ final class MicrosoftIdToken extends AuthWebToken
     private const string ISSUER = 'https://login.microsoftonline.com/{tenantId}/v2.0';
     private const string ALGORITHM = 'RS256';
     private const string GUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di';
-    /** A nonce of the login request is never shorter (`SsoNonceCookie` creates 64 characters) */
+    /** A nonce of the login request is never shorter (`SsoLoginState` creates 64 characters) */
     private const int MIN_NONCE_LENGTH = 32;
 
     private readonly CachedKeySet $keySet;

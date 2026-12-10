@@ -23,6 +23,7 @@ final class RouteCollectionTest extends TestCase
         return new Route(
             path: $path,
             viewDirectory: '/tmp/views/',
+            requiresLogin: false,
             language: $language,
         );
     }

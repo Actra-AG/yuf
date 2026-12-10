@@ -14,6 +14,7 @@ use actra\yuf\core\HttpRequest;
 use actra\yuf\core\HttpResponse;
 use actra\yuf\core\NativeResponseSender;
 use actra\yuf\core\ResponseSender;
+use actra\yuf\security\SecurityHeaderSettings;
 use InvalidArgumentException;
 
 /**
@@ -81,10 +82,13 @@ final readonly class FileHandler
      *
      * @param ?bool $forceDownload `null`: the content type decides (e.g. CSV is a download, PNG is shown); `true`:
      *                             always a download; `false`: shown (except the files above)
+     * @param ?SecurityHeaderSettings $securityHeaderSettings HSTS of the site (in a view:
+     *                                                       `$this->context->securityHeaderSettings`); `null`: none
      */
     public function output(
         HttpRequest $httpRequest,
         Clock $clock,
+        ?SecurityHeaderSettings $securityHeaderSettings,
         ?bool $forceDownload = null,
         ResponseSender $responseSender = new NativeResponseSender(),
     ): never {
@@ -95,6 +99,7 @@ final readonly class FileHandler
             maxAge: $this->maxAge,
             httpRequest: $httpRequest,
             clock: $clock,
+            securityHeaderSettings: $securityHeaderSettings,
         )->sendAndExit(responseSender: $responseSender);
     }
 }

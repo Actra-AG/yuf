@@ -27,6 +27,7 @@ final class TemplateTagCollectionTest extends TestCase
     {
         return TemplateTagCollection::createDefault(
             localeHandler: new LocaleHandler(language: null, availableLanguages: new LanguageCollection()),
+            templateBaseDirectory: '/templates/',
             snippetsDirectory: '/snippets/',
             clock: new FixedClock(now: new DateTimeImmutable(datetime: '2026-01-02 03:04:05')),
         );
@@ -70,6 +71,7 @@ final class TemplateTagCollectionTest extends TestCase
     {
         $collection = TemplateTagCollection::createDefault(
             localeHandler: new LocaleHandler(language: null, availableLanguages: new LanguageCollection()),
+            templateBaseDirectory: '/templates/',
             snippetsDirectory: '/snippets/',
             clock: new FixedClock(now: new DateTimeImmutable(datetime: '2026-01-02 03:04:05')),
             ownTags: [new ShoutTag(), new NamedTag(name: 'other')],
@@ -90,6 +92,7 @@ final class TemplateTagCollectionTest extends TestCase
 
         TemplateTagCollection::createDefault(
             localeHandler: new LocaleHandler(language: null, availableLanguages: new LanguageCollection()),
+            templateBaseDirectory: '/templates/',
             snippetsDirectory: '/snippets/',
             clock: new FixedClock(now: new DateTimeImmutable(datetime: '2026-01-02 03:04:05')),
             ownTags: [new NamedTag(name: 'date')],
@@ -106,6 +109,7 @@ final class TemplateTagCollectionTest extends TestCase
 
         TemplateTagCollection::createDefault(
             localeHandler: new LocaleHandler(language: null, availableLanguages: new LanguageCollection()),
+            templateBaseDirectory: '/templates/',
             snippetsDirectory: '/snippets/',
             clock: new FixedClock(now: new DateTimeImmutable(datetime: '2026-01-02 03:04:05')),
             ownTags: [new ShoutTag(), new ShoutTag()],

@@ -25,11 +25,14 @@ use DateTimeImmutable;
 final class TemplateEngineFactory
 {
     /**
+     * @param ?string $subTemplateBaseDirectory The directory of `loadSubTpl` paths from the data; `null`: the template
+     *                                          base directory
      * @param list<TemplateTag> $ownTags Added to the built-in tags
      */
     public static function create(
         string $cacheDirectory,
         string $templateBaseDirectory,
+        ?string $subTemplateBaseDirectory = null,
         string $snippetsDirectory = '/nonexistent/snippets/',
         ?LocaleHandler $localeHandler = null,
         array $ownTags = [],
@@ -39,6 +42,7 @@ final class TemplateEngineFactory
                 language: null,
                 availableLanguages: new LanguageCollection(),
             ),
+            templateBaseDirectory: $subTemplateBaseDirectory ?? $templateBaseDirectory,
             snippetsDirectory: $snippetsDirectory,
             clock: new FixedClock(now: new DateTimeImmutable(datetime: '2026-01-02 03:04:05')),
         );

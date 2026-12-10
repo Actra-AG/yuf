@@ -198,7 +198,7 @@ final class StreamSmtpTransportTest extends TestCase
         );
     }
 
-    public function testCertificateAndHostNameAreVerified(): void
+    public function testCertificateAndHostNameAreVerifiedAndTlsIsAtLeast12(): void
     {
         $this->assertSame(
             [
@@ -209,6 +209,7 @@ final class StreamSmtpTransportTest extends TestCase
                     'peer_name' => 'smtp.example.com',
                     'SNI_enabled' => true,
                     'SNI_server_name' => 'smtp.example.com',
+                    'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
                 ],
             ],
             StreamSmtpTransport::createContextOptions(hostName: 'smtp.example.com'),

@@ -16,6 +16,7 @@ use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
 use actra\yuf\tests\Double\session\NonStartingSessionHandler;
 use DateTimeImmutable;
@@ -94,6 +95,7 @@ final class HttpResponseTest extends TestCase
             contentString: '<p>Test</p>',
             contentType: ContentType::createHtml(),
             httpRequest: HttpRequestFactory::create(),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
     }
 
@@ -104,6 +106,7 @@ final class HttpResponseTest extends TestCase
             contentString: '{"a":1}',
             contentType: ContentType::createJson(),
             httpRequest: HttpRequestFactory::create(),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $headers = $httpResponse->listHeaders();
@@ -141,6 +144,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         )->getHeader(key: 'Etag');
 
         $httpResponse = HttpResponse::createResponseFromFilePath(
@@ -150,6 +154,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(headers: ['If-None-Match' => $eTag]),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $headers = $httpResponse->listHeaders();
@@ -171,6 +176,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 3600,
             httpRequest: HttpRequestFactory::create(),
             clock: $this->clock,
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $httpResponse->httpStatusCode);
@@ -198,6 +204,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 31536000,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
             isPublic: true,
             isImmutable: true,
         );
@@ -214,6 +221,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: $this->clock,
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $headers = $httpResponse->listHeaders();
@@ -234,6 +242,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
     }
 
@@ -316,6 +325,7 @@ final class HttpResponseTest extends TestCase
                 headers: ['If-Modified-Since' => gmdate(format: 'r', timestamp: 1_700_000_000)],
             ),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame(HttpStatusCodeEnum::HTTP_NOT_MODIFIED, $httpResponse->httpStatusCode);
@@ -328,6 +338,7 @@ final class HttpResponseTest extends TestCase
             contentString: 'x',
             contentType: ContentType::createTxt(),
             httpRequest: HttpRequestFactory::create(),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $httpResponse->setHeader(key: 'X-Own', val: 'one');
@@ -345,6 +356,7 @@ final class HttpResponseTest extends TestCase
             contentString: 'x',
             contentType: ContentType::createTxt(),
             httpRequest: HttpRequestFactory::create(),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $sentResponse = RecordingResponseSender::capture(
@@ -430,6 +442,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame(HttpStatusCodeEnum::HTTP_NOT_FOUND, $httpResponse->httpStatusCode);
@@ -447,6 +460,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame(HttpStatusCodeEnum::HTTP_NOT_FOUND, $httpResponse->httpStatusCode);
@@ -466,6 +480,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame(HttpStatusCodeEnum::HTTP_FORBIDDEN, $httpResponse->httpStatusCode);
@@ -482,6 +497,7 @@ final class HttpResponseTest extends TestCase
             maxAge: 0,
             httpRequest: HttpRequestFactory::create(),
             clock: new FixedClock(now: new DateTimeImmutable()),
+            securityHeaderSettings: new SecurityHeaderSettings(),
         );
 
         $this->assertSame(HttpStatusCodeEnum::HTTP_OK, $httpResponse->httpStatusCode);

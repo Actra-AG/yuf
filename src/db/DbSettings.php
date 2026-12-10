@@ -40,6 +40,8 @@ final readonly class DbSettings
      *                             https://dev.mysql.com/doc/refman/8.0/en/mysql-tips.html
      * @param int $connectTimeoutInSeconds Gives up connecting after this time (`PDO::ATTR_TIMEOUT`), so an unreachable
      *                                     database does not block every PHP worker for the default 60 seconds
+     * @param ?string $tlsCaFile Path to the CA certificate (PEM) of a remote database server: the connection uses TLS
+     *                           and verifies the certificate of the server; null: no TLS (a database on the same host)
      *
      * @throws InvalidArgumentException
      */
@@ -54,7 +56,11 @@ final readonly class DbSettings
         public ?string $timeNamesLanguage = 'de_CH',
         public bool $sqlSafeUpdates = true,
         public int $connectTimeoutInSeconds = 3,
+        public ?string $tlsCaFile = null,
     ) {
+        if ($tlsCaFile !== null && ($tlsCaFile === '' || preg_match(pattern: '/[\x00-\x1F\x7F]/', subject: $tlsCaFile) === 1)) {
+            throw new InvalidArgumentException(message: 'The TLS CA file must be a path without control characters.');
+        }
         if ($connectTimeoutInSeconds < 1) {
             throw new InvalidArgumentException(
                 message: 'The connect timeout must be at least 1 second, got ' . $connectTimeoutInSeconds . '.',
@@ -130,5 +136,26 @@ final readonly class DbSettings
                 message: 'The ' . $name . ' must not contain ";" or control characters.',
             );
         }
+    }
+
+    /**
+     * Keeps the password out of `var_dump()`, `print_r()` and error logs.
+     *
+     * @return array<string, string|int|bool|null>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'hostName' => $this->hostName,
+            'databaseName' => $this->databaseName,
+            'userName' => $this->userName,
+            'password' => '(hidden)',
+            'timeZone' => $this->timeZone,
+            'charset' => $this->charset,
+            'timeNamesLanguage' => $this->timeNamesLanguage,
+            'sqlSafeUpdates' => $this->sqlSafeUpdates,
+            'connectTimeoutInSeconds' => $this->connectTimeoutInSeconds,
+            'tlsCaFile' => $this->tlsCaFile,
+        ];
     }
 }

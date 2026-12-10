@@ -13,6 +13,7 @@ use actra\yuf\mailbox\ImapEncryptionEnum;
 use actra\yuf\mailbox\ImapSettings;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class ImapSettingsTest extends TestCase
@@ -44,9 +45,19 @@ final class ImapSettingsTest extends TestCase
                 'encryption' => 'implicit_tls',
                 'port' => 1993,
                 'timeoutSeconds' => 10,
+                'maxMessageBytes' => 26_214_400,
             ],
             $settings->__debugInfo(),
         );
+    }
+
+    #[TestWith([0])]
+    #[TestWith([67_108_865])]
+    public function testInvalidMaxMessageBytesIsRefused(int $maxMessageBytes): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new ImapSettings(hostName: 'imap.example.com', userName: 'u', password: 'p', maxMessageBytes: $maxMessageBytes);
     }
 
     #[DataProvider('invalidSettingsProvider')]

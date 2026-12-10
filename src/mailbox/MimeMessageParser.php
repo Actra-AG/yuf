@@ -28,6 +28,9 @@ final class MimeMessageParser
     /** Nested multiparts deeper than this are ignored (protection against crafted messages) */
     private const int MAX_DEPTH = 20;
 
+    /** Parts after this many (in a multipart, and leaf parts in the whole message) are ignored */
+    private const int MAX_PARTS = 1000;
+
     /** Formats of the `Date` header (RFC 5322 section 3.3, with obsolete zone names), the day name is optional */
     private const array DATE_FORMATS = ['j M Y H:i:s O', 'j M Y H:i O', 'j M Y H:i:s T', 'j M Y H:i T'];
 
@@ -37,7 +40,8 @@ final class MimeMessageParser
         [$headerBlock, $body] = MimeMessageParser::splitHeaderAndBody(part: $message);
         $headers = MimeHeaders::fromHeaderBlock(headerBlock: $headerBlock);
         $messageId = $headers->first(name: 'message-id');
-        $leafParts = MimeMessageParser::collectLeafParts(headers: $headers, body: $body, depth: 0);
+        $leafParts = [];
+        MimeMessageParser::collectLeafParts(headers: $headers, body: $body, depth: 0, leafParts: $leafParts);
 
         return new ReceivedMail(
             messageId: $messageId === null || $messageId === '' ? null : $messageId,
@@ -53,32 +57,32 @@ final class MimeMessageParser
     }
 
     /**
-     * @return list<array{MimeHeaders, string}> the parts that are no multipart, in the order of the message
+     * Appends the parts that are no multipart, in the order of the message, to `$leafParts` (by reference, so many
+     * parts cost linear time), at most `MAX_PARTS`.
+     *
+     * @param list<array{MimeHeaders, string}> $leafParts
      */
-    private static function collectLeafParts(MimeHeaders $headers, string $body, int $depth): array
+    private static function collectLeafParts(MimeHeaders $headers, string $body, int $depth, array &$leafParts): void
     {
-        if ($depth > MimeMessageParser::MAX_DEPTH) {
-            return [];
+        if ($depth > MimeMessageParser::MAX_DEPTH || count(value: $leafParts) >= MimeMessageParser::MAX_PARTS) {
+            return;
         }
         $contentType = MimeMessageParser::contentTypeOf(headers: $headers);
         if (!$contentType->isMultipart()) {
-            return [[$headers, $body]];
+            $leafParts[] = [$headers, $body];
+
+            return;
         }
-        $leafParts = [];
         $boundary = $contentType->getParameter(name: 'boundary');
         foreach (MimeMessageParser::splitMultipart(body: $body, boundary: $boundary) as $part) {
             [$headerBlock, $partBody] = MimeMessageParser::splitHeaderAndBody(part: $part);
-            $leafParts = [
-                ...$leafParts,
-                ...MimeMessageParser::collectLeafParts(
-                    headers: MimeHeaders::fromHeaderBlock(headerBlock: $headerBlock),
-                    body: $partBody,
-                    depth: $depth + 1,
-                ),
-            ];
+            MimeMessageParser::collectLeafParts(
+                headers: MimeHeaders::fromHeaderBlock(headerBlock: $headerBlock),
+                body: $partBody,
+                depth: $depth + 1,
+                leafParts: $leafParts,
+            );
         }
-
-        return $leafParts;
     }
 
     /**
@@ -251,7 +255,7 @@ final class MimeMessageParser
     }
 
     /**
-     * @return list<string> the parts between the boundary lines, without preamble and epilogue
+     * @return list<string> the parts between the boundary lines, without preamble and epilogue, at most `MAX_PARTS`
      */
     private static function splitMultipart(string $body, string $boundary): array
     {
@@ -268,6 +272,11 @@ final class MimeMessageParser
             if ($trimmedLine === '--' . $boundary) {
                 if ($current !== null) {
                     $parts[] = $current;
+                    if (count(value: $parts) >= MimeMessageParser::MAX_PARTS) {
+                        $current = null;
+
+                        break;
+                    }
                 }
                 $current = '';
 

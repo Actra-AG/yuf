@@ -14,6 +14,7 @@ use actra\yuf\core\HttpRequest;
 use actra\yuf\core\HttpResponse;
 use actra\yuf\core\NativeResponseSender;
 use actra\yuf\core\ResponseSender;
+use actra\yuf\security\SecurityHeaderSettings;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -143,11 +144,14 @@ final class CsvFile
      * Sends the file as download and ends the script. The temporary file is removed after the response
      * (`ResponseSender::afterResponse()`).
      *
+     * @param ?SecurityHeaderSettings $securityHeaderSettings HSTS of the site (in a view:
+     *                                                       `$this->context->securityHeaderSettings`); `null`: none
      * @param iterable<array<array-key, bool|float|int|string|null>> $moreRows Written after the added rows, one by one
      */
     public function pushDownloadAndExit(
         HttpRequest $httpRequest,
         Clock $clock,
+        ?SecurityHeaderSettings $securityHeaderSettings,
         ResponseSender $responseSender = new NativeResponseSender(),
         iterable $moreRows = [],
     ): never {
@@ -164,6 +168,7 @@ final class CsvFile
             maxAge: 0,
             httpRequest: $httpRequest,
             clock: $clock,
+            securityHeaderSettings: $securityHeaderSettings,
         )->sendAndExit(responseSender: $responseSender);
     }
 

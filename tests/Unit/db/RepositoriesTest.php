@@ -80,6 +80,19 @@ final class RepositoriesTest extends TestCase
         $this->assertSame('+01:00', $repositories->createDbSettings(name: 'main')->timeZone);
     }
 
+    public function testTlsCaFileIsOptional(): void
+    {
+        $withTls = new Repositories(
+            environmentSettings: self::environment(
+                values: [...self::dbValues(name: 'main'), 'db.main.tlsCaFile' => '/etc/ssl/db-ca.pem'],
+            ),
+        );
+        $withoutTls = new Repositories(environmentSettings: self::environment(values: self::dbValues(name: 'main')));
+
+        $this->assertSame('/etc/ssl/db-ca.pem', $withTls->createDbSettings(name: 'main')->tlsCaFile);
+        $this->assertNull($withoutTls->createDbSettings(name: 'main')->tlsCaFile);
+    }
+
     public function testTimeZoneNullKeepsTheZoneOfTheServer(): void
     {
         $repositories = new Repositories(

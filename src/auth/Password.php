@@ -18,7 +18,8 @@ use SensitiveParameter;
  *
  * Passwords stored before v4.37.0 have a salt and a SHA-256 hash of salt and password. They are still verified
  * (`isLegacy()`), and `needsRehash()` tells the login to store a new hash after a successful login
- * (`AuthUser::rehashPassword()`). Their verification costs the time of a current one.
+ * (`AuthUser::rehashPassword()`). Their verification, like the one of a hash with an outdated algorithm or lower costs,
+ * takes at least the time of a current one.
  */
 final readonly class Password
 {
@@ -45,7 +46,13 @@ final readonly class Password
             return $isValid;
         }
 
-        return password_verify(password: $rawPassword, hash: $this->hash);
+        $isValid = password_verify(password: $rawPassword, hash: $this->hash);
+        if (password_needs_rehash(hash: $this->hash, algo: Password::getAlgorithm())) {
+            // An outdated hash (bcrypt, lower costs) is faster to verify: never answer faster than a current one
+            Password::spendVerificationTime(rawPassword: $rawPassword);
+        }
+
+        return $isValid;
     }
 
     /**

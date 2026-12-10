@@ -53,8 +53,8 @@ test the truthiness; any other `against` is compared as string with strings, num
   and turns the line breaks into `<br>`; pass it with `addHtmlText()` (`HtmlReplacementCollection`, `HtmlDataObject`).
 - HTML from an external source (e.g. product texts of an API): `HtmlText::fromSanitizedHtml(html: $html)` keeps only
   `p`, `br`, `ul`, `ol`, `li`, `strong`, `b`, `em`, `i`, `sub`, `sup` and tables (with `colspan`/`rowspan`). Other
-  elements are unwrapped (their text is kept), `script`, `style`, `template`, `base` and `meta` are removed with their
-  content, all other attributes are dropped. Pass your own allowlist with `allowedTags: ['a' => ['href'], 'p' => []]`;
+  elements are unwrapped (their text is kept), `script`, `style`, `template`, `base`, `meta`, `noscript`, `noembed`,
+  `noframes`, `xmp`, `plaintext` and `iframe` are removed with their content (and cannot be allowed), all other attributes are dropped. Pass your own allowlist with `allowedTags: ['a' => ['href'], 'p' => []]`;
   URL attributes (`href`, `src`, `data`, `longdesc`, every URL of `ping`, …) keep only http, https, mailto, tel and
   relative URLs. The tags `script`, `style`, `template`, `base`, `meta`, the attributes `style`, `srcdoc`,
   `http-equiv`, `archive` and event handlers (`on*`) cannot be allowed (exception).
@@ -69,8 +69,13 @@ test the truthiness; any other `against` is compared as string with strings, num
   external, protocol-relative (`//host/…`) or `data:` URLs, or paths with `..`, are dropped. Tags without an entry keep
   the scheme rule only.
 - Language texts and non-`.html` snippets are output as they are.
-- Escaping is for HTML text and quoted attributes. Values in `<script>` or `<style>` are not escaped for these
-  contexts: use `data-*` attributes or JSON prepared by the view.
+- Escaping is for HTML text and quoted attributes. Values in `<script>` or `<style>`, URLs and unquoted attributes are
+  not escaped for these contexts: use `data-*` attributes, or JSON of the view with
+  `JsonUtils::convertToJsonForHtml()` (a value cannot close the `<script>` element), and build URLs in the view
+  (`rawurlencode()` for path parts, `http_build_query()` for the query).
+- `loadSubTpl tplfile="{key}"`: the path comes from the view, never from the request; a path that is no `.html` file
+  below the base directory of the project (symbolic links resolved), a stream wrapper (`phar://`) or control
+  characters throws.
 
 ## Snippets, pagination and tables
 
@@ -101,8 +106,9 @@ $html = $snippet->render(templateEngine: $this->context->templateEngine);
   templates of the table (`fullHtml`, `oddRowHtml`, …) are properties; the texts are not.
 - A row (`TableItem`) holds scalars and `NULL` only; an array or object throws an `UnexpectedValueException` when the
   row is created. Render other values with a `CallbackColumn`.
-- `DbResultTable::exportCsv(fileName: 'users.csv', clock: new SystemClock())` sends all rows of the table as CSV download and ends the script,
-  with the filter and the sorting the user chose, but not paged. The first row has the labels of the columns (tags
+- `DbResultTable::exportCsv(fileName: 'users.csv', clock: new SystemClock(),
+  securityHeaderSettings: $this->context->securityHeaderSettings)` sends all rows of the table as CSV download and ends
+  the script, with the filter and the sorting the user chose, but not paged. The first row has the labels of the columns (tags
   removed), then one row per result row with the values as the database delivers them in the order of the columns;
   `NULL` is an empty cell, so no cell moves. `ActionsColumn` and `CallbackColumn` have no data of their own and are
   left out, except a `CallbackColumn` with `exportValueFunction:` (gets the `DbRow`, returns a scalar or `NULL`, e.g.

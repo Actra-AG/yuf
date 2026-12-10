@@ -23,6 +23,8 @@ final class JsonUtils
     private const string WHITESPACE = " \t\n\r\v\f";
 
     /**
+     * JSON for responses and files; inside HTML use `convertToJsonForHtml()`.
+     *
      * @param mixed $valueToConvert Any value `json_encode()` can encode (the data is open on purpose)
      *
      * @throws JsonException If the value cannot be encoded (e.g. invalid UTF-8)
@@ -32,6 +34,24 @@ final class JsonUtils
         return json_encode(
             value: $valueToConvert,
             flags: JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+        );
+    }
+
+    /**
+     * JSON that is safe inside an HTML `<script>` element and in attribute values: `<`, `>`, `&`, `'` and `"` in
+     * strings become `\u003C`, `\u003E`, `\u0026`, `\u0027` and `\u0022`, so a value cannot close the element or
+     * the attribute. Still escape the whole result for an attribute (`HtmlEncoder::encode()`).
+     *
+     * @param mixed $valueToConvert Any value `json_encode()` can encode (the data is open on purpose)
+     *
+     * @throws JsonException If the value cannot be encoded (e.g. invalid UTF-8)
+     */
+    public static function convertToJsonForHtml(mixed $valueToConvert): string
+    {
+        return json_encode(
+            value: $valueToConvert,
+            flags: JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                | JSON_THROW_ON_ERROR,
         );
     }
 

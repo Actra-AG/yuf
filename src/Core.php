@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace actra\yuf;
 
+use actra\yuf\auth\AuthSession;
+use actra\yuf\auth\UnauthorizedAccessRightException;
 use actra\yuf\clock\Clock;
 use actra\yuf\clock\SystemClock;
 use actra\yuf\common\AcceptingMailDomainResolver;
@@ -50,6 +52,7 @@ use actra\yuf\mailer\AbstractMailer;
 use actra\yuf\security\CrossSiteRequestRefusedException;
 use actra\yuf\security\CspNonce;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\security\SessionCsrfTokenSource;
 use actra\yuf\session\AbstractSessionHandler;
 use actra\yuf\session\FileSessionHandler;
@@ -300,7 +303,7 @@ final class Core
             baseDirectory: $baseDirectory,
             appDirectory: $appDirectory,
         );
-        if (!is_dir(filename: $path) && !Directory::create(path: $path, permissions: 0o777, recursive: true)) {
+        if (!is_dir(filename: $path) && !Directory::create(path: $path, permissions: 0o750, recursive: true)) {
             throw new RuntimeException(message: 'Cannot create the directory ' . $path);
         }
 
@@ -350,6 +353,7 @@ final class Core
         ?HostPolicy $hostPolicy = null,
         ?Repositories $repositories = null,
         ?object $projectContext = null,
+        SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
     ): HttpResponse {
         if ($this->httpResponse !== null) {
             throw new LogicException(message: 'The HttpResponse is already prepared');
@@ -393,6 +397,7 @@ final class Core
                 availableLanguages: $this->availableLanguages,
                 createTemplateEngine: $this->createTemplateEngine(...),
                 responseSender: $this->responseSender,
+                securityHeaderSettings: $securityHeaderSettings,
             ),
         );
         if ($individualSessionHandler === null) {
@@ -452,6 +457,12 @@ final class Core
         if ($resolvedRoute->route->requiresStrictContextFor(fileTitle: $resolvedRoute->fileTitle)) {
             $this->assertStrictContext(route: $resolvedRoute->route);
         }
+        if (
+            $resolvedRoute->route->requiresLoginFor(fileTitle: $resolvedRoute->fileTitle)
+            && $requestHandler->loginTarget?->isLoginRequest(httpRequest: $this->httpRequest) !== true
+        ) {
+            $this->assertLoggedIn(route: $resolvedRoute->route);
+        }
         $contentHandler->processRequest(
             resolvedRoute: $resolvedRoute,
             localeHandler: $localeHandler,
@@ -467,6 +478,7 @@ final class Core
             navigationProvider: $navigationProvider,
             repositories: $repositories,
             projectContext: $projectContext,
+            securityHeaderSettings: $securityHeaderSettings,
         );
         // Release the lock of the session before the response is built and sent: parallel requests of the user go on
         if ($this->sessionHandler !== null && $this->sessionHandler->isStarted()) {
@@ -481,6 +493,7 @@ final class Core
             cspPolicySettings: $this->cspPolicySettings,
             language: $resolvedRoute->language,
             isPersonal: $this->sessionHandler?->isStarted() ?? false,
+            securityHeaderSettings: $securityHeaderSettings,
         )->create(contentHandler: $contentHandler);
 
         return $this->httpResponse;
@@ -592,6 +605,27 @@ final class Core
         };
     }
 
+    /**
+     * A route with `requiresLogin`: without a logged-in user the view does not run. A visitor without session cookie
+     * starts no session.
+     *
+     * @throws UnauthorizedAccessRightException answered with the login page (`LoginTarget`) or 401
+     */
+    private function assertLoggedIn(Route $route): void
+    {
+        $sessionHandler = $this->sessionHandler;
+        $isLoggedIn = $this->session !== null
+            && $sessionHandler !== null
+            && $sessionHandler->isActive()
+            && new AuthSession(session: $this->session)->isLoggedIn();
+        if (!$isLoggedIn) {
+            throw new UnauthorizedAccessRightException(
+                message: 'The route "' . $route->path . '" requires a login.',
+                isNotLoggedIn: true,
+            );
+        }
+    }
+
     private function assertStrictContext(Route $route): void
     {
         $sessionHandler = $this->sessionHandler;
@@ -671,6 +705,7 @@ final class Core
     {
         return TemplateTagCollection::createDefault(
             localeHandler: $localeHandler,
+            templateBaseDirectory: $this->baseDirectory,
             snippetsDirectory: $this->snippetsDirectory,
             clock: new SystemClock(),
             ownTags: $this->templateTags,

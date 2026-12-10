@@ -45,7 +45,7 @@ final readonly class CspPolicySettings
         private string $baseUri = "'self'",
         private string $formAction = "'self'",
         private string $frameSrc = "'none'",
-        private string $frameAncestors = "'none'",
+        public string $frameAncestors = "'none'",
     ) {}
 
     public function getHttpHeaderDataString(string $nonce, HttpRequest $httpRequest): string

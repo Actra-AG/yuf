@@ -43,6 +43,7 @@ use PHPUnit\Framework\TestCase;
 final class StrictContextGuardTest extends TestCase
 {
     private const string SESSION_NAME = 'yufGuardSession';
+    private const string COOKIE_NAME = '__Host-' . StrictContextGuardTest::SESSION_NAME;
     private const string COMPANION_NAME = '__Host-yufGuardSession-strict';
     private const string SESSION_ID = '0123456789abcdef0123456789abcdef';
     private const string COMPANION = 'companion-value-of-the-browser';
@@ -62,6 +63,7 @@ final class StrictContextGuardTest extends TestCase
             filename: $this->savePath . DIRECTORY_SEPARATOR . 'sess_' . StrictContextGuardTest::SESSION_ID,
             data: 'yuf|' . serialize(value: ['handler' => [
                 'sessionCreated' => StrictContextGuardTest::NOW - 100,
+                'sessionStarted' => StrictContextGuardTest::NOW - 100,
                 'trustedRemoteAddress' => '192.0.2.1',
                 'trustedUserAgent' => 'Browser',
                 'lastActivity' => StrictContextGuardTest::NOW - 100,
@@ -87,11 +89,11 @@ final class StrictContextGuardTest extends TestCase
      */
     private function request(RequestMethodEnum $method, bool $withCompanion, string $fetchSite): HttpResponse
     {
-        $cookies = [StrictContextGuardTest::SESSION_NAME => StrictContextGuardTest::SESSION_ID];
+        $cookies = [StrictContextGuardTest::COOKIE_NAME => StrictContextGuardTest::SESSION_ID];
         if ($withCompanion) {
             $cookies[StrictContextGuardTest::COMPANION_NAME] = StrictContextGuardTest::COMPANION;
         }
-        $_COOKIE[StrictContextGuardTest::SESSION_NAME] = StrictContextGuardTest::SESSION_ID;
+        $_COOKIE[StrictContextGuardTest::COOKIE_NAME] = StrictContextGuardTest::SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             method: $method,
             uri: '/backend/',
@@ -110,6 +112,7 @@ final class StrictContextGuardTest extends TestCase
                     new Route(
                         path: '/backend/',
                         viewDirectory: $this->workDirectory->viewDirectory,
+                        requiresLogin: false,
                         viewCallback: function (): string {
                             $this->viewRan = true;
 
@@ -219,6 +222,7 @@ final class StrictContextGuardTest extends TestCase
                     new Route(
                         path: '/backend/',
                         viewDirectory: $this->workDirectory->viewDirectory,
+                        requiresLogin: false,
                         viewCallback: function (): string {
                             $this->viewRan = true;
 

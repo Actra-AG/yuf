@@ -13,6 +13,8 @@ use actra\yuf\auth\LoginHandOver;
 use actra\yuf\auth\SharedLogin;
 use actra\yuf\auth\SharedLoginSite;
 use actra\yuf\common\StringUtils;
+use actra\yuf\security\RateLimit;
+use actra\yuf\security\RateLimiter;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
@@ -23,6 +25,10 @@ use RuntimeException;
  * `LoginRedirect::RETURN_PARAMETER`), an absolute `https` URL of a login page on another host on the same server
  * (the request is stored as login request of `LoginHandOver`, the URL carries only its ID), or a local login page that
  * shares the login of a login host (`SharedLogin`: the request passes the login host first).
+ *
+ * A remote or shared target writes a file to the hand-over directory for every redirect: its `RateLimiter` allows
+ * `$redirectLimit` per client IP address (key `login-target|ip|<ip bucket>`, by default 120 in 10 minutes, enough for
+ * an office behind one address), more get no redirect (the error page of the missing access right).
  */
 final readonly class LoginTarget
 {
@@ -34,6 +40,8 @@ final readonly class LoginTarget
      * @param ?string $handOverPath The local path of the hand-over page of this site, `null` for a local login page
      * @param ?SharedLogin $sharedLogin The shared login of a local login page, `null` for none
      * @param ?SharedLoginSite $sharedLoginSite The pages of the shared login, `null` for none
+     * @param ?RateLimiter $rateLimiter The limit of the redirects of a remote or shared login page, `null` for none
+     * @param ?RateLimit $redirectLimit The redirects per client IP address, with `$rateLimiter`
      */
     private function __construct(
         public string $uri,
@@ -43,6 +51,8 @@ final readonly class LoginTarget
         private ?string $handOverPath = null,
         private ?SharedLogin $sharedLogin = null,
         private ?SharedLoginSite $sharedLoginSite = null,
+        private ?RateLimiter $rateLimiter = null,
+        private ?RateLimit $redirectLimit = null,
     ) {}
 
     /**
@@ -69,13 +79,21 @@ final readonly class LoginTarget
      * @param LoginHandOver $loginHandOver The hand-over through the directory shared with the login host
      * @param string $handOverPath The local path (without query) of the page of this site that redeems the ticket
      *                             (`LoginHandOver::redeemTicket()`)
+     * @param ?RateLimiter $rateLimiter Limits the redirects (hand-over files) per client IP address (e.g.
+     *     `App::getRateLimiter()`); `null` as explicit opt-out
+     * @param RateLimit $redirectLimit The redirects per client IP address; raise it for many users behind one address
      *
      * @throws InvalidArgumentException if the URL is no `https` URL with a host and a local path, or has user info, a
      *                                  port or invalid characters (`LoginRedirect::findHttpsHost()`), or the
      *                                  hand-over path is no local path without query
      */
-    public static function remote(string $url, LoginHandOver $loginHandOver, string $handOverPath): LoginTarget
-    {
+    public static function remote(
+        string $url,
+        LoginHandOver $loginHandOver,
+        string $handOverPath,
+        ?RateLimiter $rateLimiter,
+        RateLimit $redirectLimit = new RateLimit(maxHits: 120, windowSeconds: 600),
+    ): LoginTarget {
         if (!LoginRedirect::isLocalPath(uri: $handOverPath) || str_contains(haystack: $handOverPath, needle: '?')) {
             throw new InvalidArgumentException(message: 'The hand-over path must be a local path without query.');
         }
@@ -94,6 +112,8 @@ final readonly class LoginTarget
             path: StringUtils::beforeFirst(string: $pathAndQuery, before: '?'),
             loginHandOver: $loginHandOver,
             handOverPath: $handOverPath,
+            rateLimiter: $rateLimiter,
+            redirectLimit: $redirectLimit,
         );
     }
 
@@ -101,15 +121,25 @@ final readonly class LoginTarget
      * The local login page of a site that shares the login of a login host (`SharedLoginSite::$loginPath`): a request
      * without login is redirected to the login host first (`SharedLogin::createCheckUrl()`), at every request, which
      * returns the visitor logged in or to this login page.
+     *
+     * @param ?RateLimiter $rateLimiter Limits the redirects (hand-over files) per client IP address (e.g.
+     *     `App::getRateLimiter()`); `null` as explicit opt-out
+     * @param RateLimit $redirectLimit The redirects per client IP address; raise it for many users behind one address
      */
-    public static function shared(SharedLogin $sharedLogin, SharedLoginSite $site): LoginTarget
-    {
+    public static function shared(
+        SharedLogin $sharedLogin,
+        SharedLoginSite $site,
+        ?RateLimiter $rateLimiter,
+        RateLimit $redirectLimit = new RateLimit(maxHits: 120, windowSeconds: 600),
+    ): LoginTarget {
         return new LoginTarget(
             uri: $site->loginPath,
             host: null,
             path: StringUtils::beforeFirst(string: $site->loginPath, before: '?'),
             sharedLogin: $sharedLogin,
             sharedLoginSite: $site,
+            rateLimiter: $rateLimiter,
+            redirectLimit: $redirectLimit,
         );
     }
 
@@ -133,18 +163,24 @@ final readonly class LoginTarget
      * no local path); for a remote one with the ID of a new login request (`LoginHandOver::startLogin()`, which also
      * sends the browser cookie); for a shared one the URL of the check at the login host
      * (`SharedLogin::createCheckUrl()`), or the local login page if the request returns from a check
-     * (`SharedLogin::isChecked()`).
+     * (`SharedLogin::isChecked()`). `null` if the client used up the redirects of the rate limit (remote or shared
+     * login page; nothing is written).
      *
      * @throws LogicException if the host of the request has a port or is no host name (remote or shared login page)
-     * @throws RuntimeException if the directory of the hand-over cannot be written (remote or shared login page)
+     * @throws RuntimeException if the directory of the hand-over or of the rate limit cannot be written (remote or
+     *     shared login page)
      */
-    public function createLoginUri(HttpRequest $httpRequest): string
+    public function createLoginUri(HttpRequest $httpRequest): ?string
     {
         if (
             $this->sharedLogin !== null
             && $this->sharedLoginSite !== null
             && !$this->sharedLogin->isChecked(httpRequest: $httpRequest)
         ) {
+            if (!$this->consumeRedirect(httpRequest: $httpRequest)) {
+                return null;
+            }
+
             return $this->sharedLogin->createCheckUrl(
                 httpRequest: $httpRequest,
                 site: $this->sharedLoginSite,
@@ -154,9 +190,35 @@ final readonly class LoginTarget
         if ($this->loginHandOver === null || $this->handOverPath === null) {
             return LoginRedirect::createLoginUri(loginPath: $this->uri, returnUri: $httpRequest->getUri());
         }
+        if (!$this->consumeRedirect(httpRequest: $httpRequest)) {
+            return null;
+        }
         $requestId = $this->loginHandOver->startLogin(httpRequest: $httpRequest, handOverPath: $this->handOverPath);
 
         return $this->uri . (str_contains(haystack: $this->uri, needle: '?') ? '&' : '?')
             . LoginHandOver::REQUEST_PARAMETER . '=' . $requestId;
+    }
+
+    /**
+     * Counts a redirect that writes a hand-over file; `false` if the client used up its redirects or has no valid IP
+     * address.
+     *
+     * @throws RuntimeException if the directory of the rate limit cannot be written
+     */
+    private function consumeRedirect(HttpRequest $httpRequest): bool
+    {
+        if ($this->rateLimiter === null || $this->redirectLimit === null) {
+            return true;
+        }
+        try {
+            $bucket = RateLimiter::ipBucket(ipAddress: $httpRequest->getRemoteAddress());
+        } catch (InvalidArgumentException) {
+            return false;
+        }
+
+        return $this->rateLimiter->consume(
+            'login-target|ip|' . $bucket,
+            $this->redirectLimit,
+        )->isAllowed;
     }
 }

@@ -41,6 +41,13 @@ final class JsonUtilsTest extends TestCase
         rmdir(directory: $this->directory);
     }
 
+    public function testJsonForHtmlCannotCloseTheScriptOrAnAttribute(): void
+    {
+        $json = JsonUtils::convertToJsonForHtml(valueToConvert: ['a' => '</script><b x=\'1\' y="2">&amp; ü']);
+
+        $this->assertSame('{"a":"\\u003C\\/script\\u003E\\u003Cb x=\\u00271\\u0027 y=\\u00222\\u0022\\u003E\\u0026amp; ü"}', $json);
+    }
+
     public function testConvertToJsonStringKeepsUnicode(): void
     {
         $this->assertSame('{"name":"Jörg","list":[1,2]}', JsonUtils::convertToJsonString(

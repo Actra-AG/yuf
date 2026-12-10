@@ -172,7 +172,8 @@ final class FileLoggerTest extends TestCase
         $this->assertStringContainsString('Request: GET /', $content);
         $this->assertStringContainsString('SERVER_NAME = server-value', $content);
         $this->assertStringContainsString('[q] => query-value', $content);
-        $this->assertStringContainsString('[p] => post-value', $content);
+        $this->assertStringContainsString('[p] => (10 characters)', $content);
+        $this->assertStringNotContainsString('post-value', $content);
         $this->assertStringContainsString('[name] => file-name', $content);
         $this->assertStringContainsString('Cookie names = session', $content);
         $this->assertStringNotContainsString('cookie-value', $content);

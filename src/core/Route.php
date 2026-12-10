@@ -18,6 +18,10 @@ final readonly class Route
     public string $viewDirectory;
 
     /**
+     * @param bool $requiresLogin Every page of the route needs a logged-in user (`AuthSession::isLoggedIn()`), checked
+     *     before the view: a visitor without login gets the login page (`LoginTarget`) or 401, a route of a backend
+     *     cannot be forgotten in a view. The login page itself and `publicFileTitles` are exempt. `false`: public (the
+     *     views still check their `requiredAccessRights`)
      * @param ?Closure(): string $viewCallback Returns the content of the response instead of a view class
      * @param bool $redirectDefaultFileName A request of the default file name (`/home.html`) is redirected permanently
      *     (301) to the path of the route (`/`): one URL per page, no duplicate content. Not for routes with path
@@ -38,13 +42,16 @@ final readonly class Route
      * @param list<string> $unguardedFileTitles Pages of a guarded route that a link from another site reaches directly
      *     (file title, e.g. `loginShared` for the hand-over page of a shared login); compared exactly. Only with
      *     `requiresStrictContext`
+     * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login (file title, e.g.
+     *     `passwordReset`, the hand-over page of a shared login); compared exactly. Only with `requiresLogin`
      *
      * @throws LogicException for a route with both a fixed language and `usesRequestLanguage`, or invalid
-     *     `unguardedFileTitles` (without `requiresStrictContext`, empty or duplicate titles)
+     *     `unguardedFileTitles` or `publicFileTitles` (without their option, empty or duplicate titles)
      */
     public function __construct(
         public string $path,
         string $viewDirectory,
+        public bool $requiresLogin,
         public ?Closure $viewCallback = null,
         public string $viewClassPrefix = Core::APP_CLASS_PREFIX,
         public string $viewGroup = '',
@@ -61,6 +68,7 @@ final readonly class Route
         public bool $requiresStrictContext = false,
         public bool $acceptsCrossSitePost = false,
         public array $unguardedFileTitles = [],
+        public array $publicFileTitles = [],
     ) {
         if ($usesRequestLanguage && $language !== null) {
             throw new LogicException(
@@ -68,10 +76,21 @@ final readonly class Route
             );
         }
         if ($unguardedFileTitles !== []) {
-            Route::assertValidUnguardedFileTitles(
+            Route::assertValidFileTitles(
                 path: $path,
-                requiresStrictContext: $requiresStrictContext,
+                option: 'requiresStrictContext',
+                isOptionSet: $requiresStrictContext,
+                listName: 'unguardedFileTitles',
                 fileTitles: $unguardedFileTitles,
+            );
+        }
+        if ($publicFileTitles !== []) {
+            Route::assertValidFileTitles(
+                path: $path,
+                option: 'requiresLogin',
+                isOptionSet: $requiresLogin,
+                listName: 'publicFileTitles',
+                fileTitles: $publicFileTitles,
             );
         }
         $this->viewDirectory = $viewDirectory . $viewGroup . '/';
@@ -82,22 +101,33 @@ final readonly class Route
      *
      * @throws LogicException
      */
-    private static function assertValidUnguardedFileTitles(
+    private static function assertValidFileTitles(
         string $path,
-        bool $requiresStrictContext,
+        string $option,
+        bool $isOptionSet,
+        string $listName,
         array $fileTitles,
     ): void {
-        if (!$requiresStrictContext) {
+        if (!$isOptionSet) {
             throw new LogicException(
-                message: 'The route "' . $path . '" has unguardedFileTitles but is not guarded (requiresStrictContext).',
+                message: 'The route "' . $path . '" has ' . $listName . ' but not ' . $option . '.',
             );
         }
         if (in_array(needle: '', haystack: $fileTitles, strict: true)) {
-            throw new LogicException(message: 'The route "' . $path . '" has an empty unguarded file title.');
+            throw new LogicException(message: 'The route "' . $path . '" has an empty title in ' . $listName . '.');
         }
         if (count(value: array_unique(array: $fileTitles)) !== count(value: $fileTitles)) {
-            throw new LogicException(message: 'The route "' . $path . '" has duplicate unguarded file titles.');
+            throw new LogicException(message: 'The route "' . $path . '" has duplicate titles in ' . $listName . '.');
         }
+    }
+
+    /**
+     * Whether a request of the page needs a logged-in user (`requiresLogin` without the page in `publicFileTitles`).
+     */
+    public function requiresLoginFor(string $fileTitle): bool
+    {
+        return $this->requiresLogin
+            && !in_array(needle: $fileTitle, haystack: $this->publicFileTitles, strict: true);
     }
 
     /**

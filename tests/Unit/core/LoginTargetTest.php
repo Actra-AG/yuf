@@ -14,6 +14,8 @@ use actra\yuf\auth\SharedLogin;
 use actra\yuf\auth\SharedLoginSite;
 use actra\yuf\clock\FixedClock;
 use actra\yuf\core\LoginTarget;
+use actra\yuf\security\RateLimit;
+use actra\yuf\security\RateLimiter;
 use actra\yuf\tests\Double\auth\RecordingSsoNonceCookieWriter;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
 use actra\yuf\tests\Double\template\TemplateWorkDirectory;
@@ -48,9 +50,67 @@ final class LoginTargetTest extends TestCase
         $this->workDirectory->cleanUp();
     }
 
-    private function createRemoteTarget(string $url = 'https://login.example.net/login.html'): LoginTarget
+    private function createRemoteTarget(
+        string $url = 'https://login.example.net/login.html',
+        ?RateLimiter $rateLimiter = null,
+    ): LoginTarget {
+        return LoginTarget::remote(
+            url: $url,
+            loginHandOver: $this->loginHandOver,
+            handOverPath: '/login-ticket.html',
+            rateLimiter: $rateLimiter,
+        );
+    }
+
+    private function createRateLimiter(): RateLimiter
     {
-        return LoginTarget::remote(url: $url, loginHandOver: $this->loginHandOver, handOverPath: '/login-ticket.html');
+        return new RateLimiter(
+            directory: $this->workDirectory->cacheDirectory . 'rate-limit',
+            secret: str_repeat(string: 's', times: 32),
+            clock: new FixedClock(now: new DateTimeImmutable()),
+            purgeProbabilityPercent: 0,
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function listHandOverFiles(): array
+    {
+        $files = glob(pattern: $this->workDirectory->cacheDirectory . 'hand-over/*');
+
+        return $files === false ? [] : $files;
+    }
+
+    public function testRemoteRedirectsAreLimitedPerClient(): void
+    {
+        $loginTarget = $this->createRemoteTarget(rateLimiter: $this->createRateLimiter());
+        $httpRequest = HttpRequestFactory::create(host: 'site-a.example.com', uri: '/page.html');
+        // By default 120 in 10 minutes
+        for ($redirect = 1; $redirect <= 120; $redirect++) {
+            $this->assertNotNull($loginTarget->createLoginUri(httpRequest: $httpRequest));
+        }
+        $fileCount = count(value: $this->listHandOverFiles());
+
+        $this->assertNull($loginTarget->createLoginUri(httpRequest: $httpRequest));
+        $this->assertCount($fileCount, $this->listHandOverFiles());
+        $this->assertNotNull($loginTarget->createLoginUri(
+            httpRequest: HttpRequestFactory::create(host: 'site-a.example.com', uri: '/page.html', remoteAddress: '198.51.100.9'),
+        ));
+    }
+
+    public function testSharedRedirectsAreLimitedPerClient(): void
+    {
+        $loginTarget = $this->createSharedTarget(
+            rateLimiter: $this->createRateLimiter(),
+            redirectLimit: new RateLimit(maxHits: 3, windowSeconds: 600),
+        );
+        $httpRequest = HttpRequestFactory::create(host: 'site-a.example.com', uri: '/fr/account.html');
+        for ($redirect = 1; $redirect <= 3; $redirect++) {
+            $this->assertNotNull($loginTarget->createLoginUri(httpRequest: $httpRequest));
+        }
+
+        $this->assertNull($loginTarget->createLoginUri(httpRequest: $httpRequest));
     }
 
     public function testLocalTarget(): void
@@ -145,6 +205,7 @@ final class LoginTargetTest extends TestCase
             url: 'https://login.example.net/login.html',
             loginHandOver: $this->loginHandOver,
             handOverPath: $handOverPath,
+            rateLimiter: null,
         );
     }
 
@@ -169,7 +230,7 @@ final class LoginTargetTest extends TestCase
 
         $this->assertMatchesRegularExpression(
             '#^https://login\.example\.net/login\.html\?lang=de&loginRequest=[0-9a-f]{64}$#D',
-            $loginUri,
+            (string) $loginUri,
         );
         $this->assertCount(1, $this->cookieWriter->setCookies);
         $this->assertSame('__Host-yuf-login-browser', $this->cookieWriter->setCookies[0]['name']);
@@ -181,7 +242,7 @@ final class LoginTargetTest extends TestCase
 
         $this->assertStringStartsWith(
             'https://login.example.net/login.html?loginRequest=',
-            $this->createRemoteTarget()->createLoginUri(httpRequest: $httpRequest),
+            (string) $this->createRemoteTarget()->createLoginUri(httpRequest: $httpRequest),
         );
     }
 
@@ -236,7 +297,7 @@ final class LoginTargetTest extends TestCase
 
         $this->assertMatchesRegularExpression(
             '#^https://login\.example\.net/login-hand-over\.html\?loginCheck=[0-9a-f]{64}$#D',
-            $loginUri,
+            (string) $loginUri,
         );
     }
 
@@ -251,7 +312,7 @@ final class LoginTargetTest extends TestCase
             ),
         );
 
-        $this->assertStringStartsWith('https://login.example.net/login-hand-over.html?loginCheck=', $loginUri);
+        $this->assertStringStartsWith('https://login.example.net/login-hand-over.html?loginCheck=', (string) $loginUri);
     }
 
     public function testSharedLoginUriOfTheReturnOfACheckIsTheLocalLoginPage(): void
@@ -268,8 +329,10 @@ final class LoginTargetTest extends TestCase
         $this->assertSame([], $this->cookieWriter->setCookies);
     }
 
-    private function createSharedTarget(): LoginTarget
-    {
+    private function createSharedTarget(
+        ?RateLimiter $rateLimiter = null,
+        RateLimit $redirectLimit = new RateLimit(maxHits: 120, windowSeconds: 600),
+    ): LoginTarget {
         return LoginTarget::shared(
             sharedLogin: new SharedLogin(
                 directory: $this->workDirectory->cacheDirectory . 'hand-over',
@@ -283,6 +346,8 @@ final class LoginTargetTest extends TestCase
                 handOverPath: '/login-hand-over.html',
                 loginHostUrl: 'https://login.example.net/login-hand-over.html',
             ),
+            rateLimiter: $rateLimiter,
+            redirectLimit: $redirectLimit,
         );
     }
 }

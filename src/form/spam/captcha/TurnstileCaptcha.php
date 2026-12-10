@@ -27,8 +27,9 @@ use UnexpectedValueException;
  * A valid response has `success: true`, one of the `$hostnames` and, if given, the `$action`.
  *
  * A response is valid for 300 seconds and can be verified once. The errors `missing-input-secret`,
- * `invalid-input-secret`, `bad-request` and `internal-error`, a failed transfer (3 seconds to connect, 6 seconds in
- * all) and an invalid answer are `CaptchaStatusEnum::UNAVAILABLE`, every other failure is `INVALID`. The reasons never
+ * `invalid-input-secret` and `internal-error`, a failed transfer (3 seconds to connect, 6 seconds in all) and an
+ * invalid answer are `CaptchaStatusEnum::UNAVAILABLE`, every other failure is `INVALID` (also `bad-request`: the
+ * client can cause it with a malformed response, so it must not pass with `CaptchaFailModeEnum::OPEN`). The reasons never
  * contain the secret key or the response.
  */
 final readonly class TurnstileCaptcha implements CaptchaProvider
@@ -44,7 +45,6 @@ final readonly class TurnstileCaptcha implements CaptchaProvider
     private const array UNAVAILABLE_ERROR_CODES = [
         'missing-input-secret',
         'invalid-input-secret',
-        'bad-request',
         'internal-error',
     ];
 

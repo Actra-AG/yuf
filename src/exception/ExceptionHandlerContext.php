@@ -17,6 +17,7 @@ use actra\yuf\core\NativeResponseSender;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\security\CspNonce;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\template\TemplateEngine;
 use Closure;
 
@@ -43,5 +44,6 @@ final readonly class ExceptionHandlerContext
         public LanguageCollection $availableLanguages,
         public Closure $createTemplateEngine,
         public ResponseSender $responseSender = new NativeResponseSender(),
+        public SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
     ) {}
 }

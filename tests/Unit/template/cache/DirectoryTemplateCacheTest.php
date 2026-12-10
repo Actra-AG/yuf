@@ -155,7 +155,10 @@ final class DirectoryTemplateCacheTest extends TestCase
         $this->assertSame([$compiledFile], glob(pattern: dirname(path: $compiledFile) . '/*'));
     }
 
-    public function testCacheDirectoriesAndFilesAreGroupWritable(): void
+    /**
+     * Compiled PHP is loaded with `require`: only the PHP user may write it, its group may read it, nobody else.
+     */
+    public function testCacheDirectoriesAndFilesAreWritableByTheOwnerOnly(): void
     {
         $templateFile = $this->writeTemplate(relativePath: 'a/b/page.html', modificationTime: 1_000);
         $previousUmask = umask(mask: 0);
@@ -166,9 +169,9 @@ final class DirectoryTemplateCacheTest extends TestCase
             umask(mask: $previousUmask);
         }
 
-        $this->assertSame(0o775, fileperms(filename: dirname(path: $compiledFile)) & 0o777);
-        $this->assertSame(0o775, fileperms(filename: dirname(path: $compiledFile, levels: 2)) & 0o777);
-        $this->assertSame(0o664, fileperms(filename: $compiledFile) & 0o777);
+        $this->assertSame(0o750, fileperms(filename: dirname(path: $compiledFile)) & 0o777);
+        $this->assertSame(0o750, fileperms(filename: dirname(path: $compiledFile, levels: 2)) & 0o777);
+        $this->assertSame(0o640, fileperms(filename: $compiledFile) & 0o777);
     }
 
     public function testATemplateOutsideTheBaseDirectoryIsCachedUnderAHashOfItsPath(): void

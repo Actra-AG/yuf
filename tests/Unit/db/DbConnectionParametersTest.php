@@ -158,6 +158,52 @@ final class DbConnectionParametersTest extends TestCase
         );
     }
 
+    public function testTlsCaFileSwitchesOnTlsWithVerification(): void
+    {
+        $options = DbConnectionParameters::forMysql(
+            dbSettings: new DbSettings(
+                hostName: 'db.example.com',
+                databaseName: 'app',
+                userName: 'app_user',
+                password: 'not-a-real-password',
+                timeZone: null,
+                tlsCaFile: '/etc/ssl/db-ca.pem',
+            ),
+        )->options;
+
+        $this->assertSame('/etc/ssl/db-ca.pem', $options[Mysql::ATTR_SSL_CA] ?? null);
+        $this->assertTrue($options[Mysql::ATTR_SSL_VERIFY_SERVER_CERT] ?? null);
+    }
+
+    public function testWithoutTlsCaFileThereAreNoTlsOptions(): void
+    {
+        $options = DbConnectionParametersTest::forDefaultSettings()->options;
+
+        $this->assertArrayNotHasKey(Mysql::ATTR_SSL_CA, $options);
+        $this->assertArrayNotHasKey(Mysql::ATTR_SSL_VERIFY_SERVER_CERT, $options);
+    }
+
+    public function testPasswordIsHiddenInDumps(): void
+    {
+        $dump = print_r(value: DbConnectionParametersTest::forDefaultSettings(), return: true);
+
+        $this->assertStringNotContainsString('not-a-real-password', $dump);
+        $this->assertStringContainsString('(hidden)', $dump);
+    }
+
+    private static function forDefaultSettings(): DbConnectionParameters
+    {
+        return DbConnectionParameters::forMysql(
+            dbSettings: new DbSettings(
+                hostName: 'db.example.com',
+                databaseName: 'app',
+                userName: 'app_user',
+                password: 'not-a-real-password',
+                timeZone: null,
+            ),
+        );
+    }
+
     public function testConnectTimeoutBelowOneSecondThrows(): void
     {
         $this->expectException(InvalidArgumentException::class);

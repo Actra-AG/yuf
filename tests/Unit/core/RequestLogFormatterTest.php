@@ -30,6 +30,16 @@ final class RequestLogFormatterTest extends TestCase
         yield 'csrf' => ['_csrf'];
         yield 'key' => ['apiKey'];
         yield 'auth' => ['Authorization'];
+        yield 'German password' => ['passwort'];
+        yield 'pwd' => ['pwd'];
+        yield 'pin' => ['pin'];
+        yield 'one-time password' => ['otp'];
+        yield 'code' => ['loginCode'];
+        yield 'iban' => ['IBAN'];
+        yield 'card' => ['cardNumber'];
+        yield 'cvc' => ['cvc'];
+        yield 'session' => ['PHPSESSID_session'];
+        yield 'signature' => ['sig'];
     }
 
     #[DataProvider('secretNameProvider')]
@@ -111,14 +121,14 @@ final class RequestLogFormatterTest extends TestCase
         $this->assertStringNotContainsString('abc', $log);
     }
 
-    public function testParametersAreLoggedWithMaskedSecrets(): void
+    public function testQueryIsLoggedWithMaskedSecretsAndPostByNamesAndLengthsOnly(): void
     {
         $httpRequest = HttpRequestFactory::create(
             queryParameters: ['page' => '2', 'access_token' => 'query-secret'],
             postParameters: [
                 'email' => 'user@example.com',
-                'password' => 'post-secret',
-                'nested' => ['authCode' => 'x'],
+                'passwort' => 'post-secret',
+                'nested' => ['name' => 'Müller'],
             ],
         );
 
@@ -126,11 +136,13 @@ final class RequestLogFormatterTest extends TestCase
 
         $this->assertStringContainsString('[page] => 2', $log);
         $this->assertStringContainsString('[access_token] => ***', $log);
-        $this->assertStringContainsString('[email] => user@example.com', $log);
-        $this->assertStringContainsString('[password] => ***', $log);
-        $this->assertStringContainsString('[authCode] => ***', $log);
+        $this->assertStringContainsString('[email] => (16 characters)', $log);
+        $this->assertStringContainsString('[passwort] => (11 characters)', $log);
+        $this->assertStringContainsString('[name] => (6 characters)', $log);
         $this->assertStringNotContainsString('query-secret', $log);
         $this->assertStringNotContainsString('post-secret', $log);
+        $this->assertStringNotContainsString('user@example.com', $log);
+        $this->assertStringNotContainsString('Müller', $log);
     }
 
     public function testCookiesAreLoggedByNameOnly(): void
@@ -170,13 +182,14 @@ final class RequestLogFormatterTest extends TestCase
     {
         $httpRequest = HttpRequestFactory::create(
             queryParameters: ["a\nforged: name" => "x\r\nIP address: 6.6.6.6\x01"],
-            postParameters: ['nested' => ['v' => "1\n2"]],
+            postParameters: ["nested\nforged: post" => ['v' => "1\n2"]],
         );
 
         $log = new RequestLogFormatter()->format(httpRequest: $httpRequest);
 
         $this->assertStringContainsString('[a\\nforged: name] => x\\r\\nIP address: 6.6.6.6\\x01', $log);
-        $this->assertStringContainsString('[v] => 1\\n2', $log);
+        $this->assertStringContainsString('[nested\\nforged: post] => Array', $log);
+        $this->assertStringNotContainsString("\nforged: post", $log);
         $this->assertStringNotContainsString("\nIP address: 6.6.6.6", $log);
         $this->assertStringNotContainsString("\nforged:", $log);
     }

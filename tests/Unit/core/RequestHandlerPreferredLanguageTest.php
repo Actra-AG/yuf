@@ -71,6 +71,7 @@ final class RequestHandlerPreferredLanguageTest extends TestCase
                     new Route(
                         path: '/en/',
                         viewDirectory: '/tmp/views/',
+                        requiresLogin: false,
                         defaultFileName: 'index.html',
                         isDefaultForLanguage: false,
                         language: $routeLanguage,
@@ -310,6 +311,7 @@ final class RequestHandlerPreferredLanguageTest extends TestCase
                     new Route(
                         path: '/en/',
                         viewDirectory: '/tmp/views/',
+                        requiresLogin: false,
                         defaultFileName: 'index.html',
                         isDefaultForLanguage: false,
                         language: $this->english,

@@ -18,13 +18,14 @@ use InvalidArgumentException;
 /**
  * An entry of the navigation of a page, with optional children. The `title` is an `HtmlText` (`fromText()` encodes it);
  * `svgPath` and the CSS classes are trusted HTML of the application and are output as they are, so never pass user
- * data. `href` is checked.
+ * data. `href` is checked and HTML-encoded.
  */
 final readonly class NavigationItem
 {
     /**
-     * @param string $href Relative or absolute URL of the page: no control characters, no `"`, `<`, `>`, and allowed
-     *                     by `HtmlSanitizer::isAllowedUrl()` (`http`, `https`, `mailto`, `tel` or no scheme)
+     * @param string $href Relative or absolute URL of the page as plain text (not HTML-encoded: `&`, not `&amp;`): no
+     *                     control characters, no `"`, `<`, `>`, and allowed by `HtmlSanitizer::isAllowedUrl()`
+     *                     (`http`, `https`, `mailto`, `tel` or no scheme)
      *
      * @throws InvalidArgumentException for an invalid `href`
      */
@@ -50,7 +51,8 @@ final readonly class NavigationItem
             accessRightCollection: $accessRightCollection,
         );
         $htmlDataObject = new HtmlDataObject();
-        $htmlDataObject->addHtml(propertyName: 'href', html: $this->href);
+        // Encoded, so the browser sees the checked value and does not decode entities into a scheme
+        $htmlDataObject->addText(propertyName: 'href', text: $this->href);
         $htmlDataObject->addHtml(propertyName: 'navKey', html: $this->navKey);
         $htmlDataObject->addHtml(propertyName: 'svgPath', html: $this->svgPath);
         $htmlDataObject->addHtmlText(propertyName: 'title', htmlText: $this->title);

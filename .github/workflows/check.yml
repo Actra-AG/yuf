@@ -1,0 +1,29 @@
+# Actra coding standard: https://github.com/Actra-AG/coding-standard (standards/tooling.md)
+# Runs `composer check` (code style, PHPStan, tests) and `composer audit` for every push and pull request.
+name: Check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions pinned to a commit, so a moved tag cannot change what runs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, iconv, intl, libxml, mbstring, openssl, pdo, pdo_mysql, simplexml, sodium
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer audit
+      - run: composer check

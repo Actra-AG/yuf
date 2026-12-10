@@ -18,7 +18,8 @@ use InvalidArgumentException;
 /**
  * Reduces HTML from an external source (e.g. product texts of an API) to an allowlist of tags and attributes. Parsed
  * like a browser does (HTML5): disallowed elements are unwrapped (their text is kept), `script`, `style`, `template`,
- * `base` and `meta` are removed with their content, comments and all other attributes are dropped.
+ * `base`, `meta` and the raw text elements `noscript`, `noembed`, `noframes`, `xmp`, `plaintext` and `iframe` are
+ * removed with their content (and cannot be allowed), comments and all other attributes are dropped.
  */
 final class HtmlSanitizer
 {
@@ -45,8 +46,22 @@ final class HtmlSanitizer
         'td' => ['colspan', 'rowspan'],
     ];
     private const string HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
-    // `base` changes the target of every relative URL, `meta` can redirect (refresh) or set the CSP and charset
-    private const array REMOVED_TAGS = ['script', 'style', 'template', 'base', 'meta'];
+    // `base` changes the target of every relative URL, `meta` can redirect (refresh) or set the CSP and charset. The
+    // content of the raw text elements is parsed differently by PHP (scripting off: `noscript` has elements) and by
+    // browsers (text), so sanitized markup would turn into script there (mXSS)
+    private const array REMOVED_TAGS = [
+        'script',
+        'style',
+        'template',
+        'base',
+        'meta',
+        'noscript',
+        'noembed',
+        'noframes',
+        'xmp',
+        'plaintext',
+        'iframe',
+    ];
     // Not validated: CSS (`style`), HTML (`srcdoc`), refresh URLs (`http-equiv` with `content`), URL lists of applets
     private const array FORBIDDEN_ATTRIBUTES = ['style', 'srcdoc', 'http-equiv', 'archive'];
     // Attributes with a single URL, including obsolete ones that browsers still load or follow

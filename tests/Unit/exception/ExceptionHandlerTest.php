@@ -336,6 +336,7 @@ final class ExceptionHandlerTest extends TestCase
             new Route(
                 path: '/' . $language->code . '/',
                 viewDirectory: $this->workDirectory->templateDirectory,
+                requiresLogin: false,
                 defaultFileName: 'index.html',
                 isDefaultForLanguage: true,
                 language: $language,
@@ -346,6 +347,7 @@ final class ExceptionHandlerTest extends TestCase
             $routes[] = new Route(
                 path: '/' . $otherLanguage->code . '/',
                 viewDirectory: $this->workDirectory->templateDirectory,
+                requiresLogin: false,
                 defaultFileName: 'index.html',
                 isDefaultForLanguage: true,
                 language: $otherLanguage,
@@ -421,6 +423,7 @@ final class ExceptionHandlerTest extends TestCase
                 purgeProbabilityPercent: 0,
             ),
             handOverPath: '/login-ticket.html',
+            rateLimiter: null,
         );
     }
 
@@ -968,6 +971,7 @@ final class ExceptionHandlerTest extends TestCase
                 new Route(
                     path: '/',
                     viewDirectory: $this->workDirectory->templateDirectory,
+                    requiresLogin: false,
                     defaultFileName: 'index.html',
                     isDefaultForLanguage: true,
                     usesRequestLanguage: true,

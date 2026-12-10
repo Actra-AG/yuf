@@ -101,6 +101,8 @@ final class TurnstileCaptchaTest extends TestCase
         return [
             'invalid response' => ['{"success":false,"error-codes":["invalid-input-response"]}'],
             'duplicate' => ['{"success":false,"error-codes":["timeout-or-duplicate"]}'],
+            // The client can cause it with a malformed response
+            'bad request' => ['{"success":false,"error-codes":["bad-request"]}'],
             'no error codes' => ['{"success":false}'],
             'success not true' => ['{"success":"true","hostname":"www.example.com"}'],
             'other host name' => ['{"success":true,"hostname":"evil.example.net"}'],
@@ -171,7 +173,6 @@ final class TurnstileCaptchaTest extends TestCase
         return [
             'invalid secret' => [200, '{"success":false,"error-codes":["invalid-input-secret"]}'],
             'missing secret' => [200, '{"success":false,"error-codes":["missing-input-secret"]}'],
-            'bad request' => [200, '{"success":false,"error-codes":["bad-request"]}'],
             'internal error' => [200, '{"success":false,"error-codes":["internal-error"]}'],
             'server error' => [500, '{"success":false}'],
             'no JSON' => [200, 'maintenance'],

@@ -73,7 +73,9 @@ Forms and table filters work without CSRF protection then: without a session coo
 
 ### Session cookie and links from other sites
 
-The session cookie is `Secure`, `HttpOnly` and `SameSite` by `SessionSettings::$sameSiteMode`:
+The session cookie `__Host-<session name>` (`SessionSettings::$individualName`, default `PHPSESSID`) is `Secure`,
+`HttpOnly`, host-only with path `/` (no other subdomain can set or overwrite it, whatever php.ini says) and `SameSite`
+by `SessionSettings::$sameSiteMode`:
 
 | `SameSiteModeEnum`          | Session cookie            | A link from another site                     | For                                 |
 |-----------------------------|---------------------------|----------------------------------------------|-------------------------------------|
@@ -142,7 +144,9 @@ The session cookie is `Secure`, `HttpOnly` and `SameSite` by `SessionSettings::$
   nothing of the previous one. Data that must survive a logout (a message for the login page) is written after
   `logOut()`. Call `clearUserData()` directly to clear the session without a logout.
 - The session handler only accepts session IDs it issued itself, binds a session to the address and user agent of its
-  client and replaces it, empty, if one of them changes or the session is expired.
+  client and replaces it, empty, if one of them changes or the session is expired: after `maxLifeTime` without
+  activity (default 1 hour) or `maxAbsoluteLifeTime` after its start, however active (default 12 hours, kept across
+  new session IDs) of `SessionSettings`.
 
 ### Authenticator: checks without login, two-factor flow
 
@@ -156,7 +160,7 @@ available separately:
 | `verifyPassword(userName:, inputPassword:)` | public | Every check of `passwordLogin()` and the password itself (wrong ones are counted, outdated hashes rehashed), without logging in. Logs rejections. |
 | `verifyCredentials(authMethod:, userName:, password:)` | protected | The same for any method; `null` as password skips the password check, so it is not callable from a view. |
 | `logInVerifiedUser(authMethod:, authUser:, userName:)` | protected | Logs the success and the user in. |
-| `consumeCodeAttempt(userName:, userId:)` | protected | Counts a code attempt per client IP address before the check (`LoginRateLimit`); `false` = blocked, logged as `ERROR_RATE_LIMITED`, do not check the code. |
+| `consumeCodeAttempt(userName:, userId:)` | protected | Counts a code attempt per client IP address and account name before the check (`LoginRateLimit`); `false` = blocked, logged as `ERROR_RATE_LIMITED`, do not check the code. |
 | `rejectWrongCode(userName:, userId:)` | protected | Logs a wrong code as `ERROR_WRONG_CODE` (never the code itself). |
 
 `precheck()`, `verifyPassword()` and `verifyCredentials()` return `AuthResultEnum|AuthUser`: the reason of the
@@ -170,30 +174,35 @@ public methods; `logInVerifiedUser()` stays protected, so no view can log in a u
 final class AppAuthenticator extends Authenticator
 {
     // Request 1: the password
-    public function startTwoFactorLogin(string $userName, string $password): bool
+    public function startTwoFactorLogin(Session $session, string $userName, string $password): bool
     {
         $result = $this->verifyPassword(userName: $userName, inputPassword: $password);
         if ($result instanceof AuthResultEnum) {
             return false; // same message for every reason
         }
-        // Remember the pending user in the session (`Session::set()`), send the code (`afterResponse()`)
+        $session->set(key: 'pendingLogin', value: $userName);
+        // Store a new code (valid 10 minutes, at most 5 wrong tries), send it (`afterResponse()`)
 
         return true;
     }
 
-    // Request 2: the code (a new authenticator; check it, then delete it, so it works once)
-    public function finishTwoFactorLogin(string $userName, string $code): bool
+    // Request 2: the code (a new authenticator). The pending user comes from the session, never from the form
+    public function finishTwoFactorLogin(Session $session, string $code): bool
     {
-        $authUser = $this->createAuthUserByUserName(userName: $userName);
-        // Counted before the check, also when the code is right; blocked: do not check it
+        $userName = $session->getString(key: 'pendingLogin') ?? '';
+        $authUser = $userName === '' ? null : $this->createAuthUserByUserName(userName: $userName);
+        // Counted before the check (per client and account), also when the code is right; blocked: do not check it
         if (!$this->consumeCodeAttempt(userName: $userName, userId: $authUser?->id)) {
             return false;
         }
+        // isCodeValid(): the project's check; it counts a wrong try and deletes the code after the fifth one
         if ($authUser === null || !$this->isCodeValid(authUser: $authUser, code: $code)) {
             $this->rejectWrongCode(userName: $userName, userId: $authUser?->id);
 
             return false;
         }
+        // Delete the code, so it works once
+        $session->remove(key: 'pendingLogin');
 
         return $this->logInVerifiedUser(authMethod: AuthMethodEnum::PASSWORD, authUser: $authUser, userName: $userName);
     }
@@ -204,9 +213,10 @@ final class AppAuthenticator extends Authenticator
 `checkLoginCredentials()`, inactive, lock-out; a rejection is logged and returns `false`), but it cannot know whether
 the password and the code were verified: call it only after your own check, with a user you loaded again from the
 stored ID (never keep the object in the session). Count every code attempt with `consumeCodeAttempt()` before the
-check (per client IP address, see "Rate limit"; without `LoginRateLimit` it always returns `true`) and log a wrong code
+check (per client IP address and account name, see "Rate limit"; without `LoginRateLimit` it always returns `true`),
+invalidate a code after a few wrong tries and log a wrong code
 with `rejectWrongCode()`; the project checks the code itself. To count wrong codes per user as well, use
-`registerWrongPasswordAttempt()` before the check and `releaseWrongPasswordAttempt()` after the right code (see
+`registerWrongPasswordAttempt()` before the check and `resetWrongPasswordAttempts()` after the right code (see
 "Lock-out"). `logAuthResult()` stays protected: the methods above write the log.
 
 ### Rate limit
@@ -223,14 +233,17 @@ parent::__construct(
         rateLimiter: $rateLimiter, // see rate-limiting.md
         failMode: RateLimitFailModeEnum::CLOSED,
         logger: $logger,
-        // clientLimits:, accountLimits: and codeLimits: override the defaults
+        // clientLimits:, accountLimits:, codeLimits: and codeAccountLimits: override the defaults
     ),
+    clock: new SystemClock(), // the time of the lock-out, see below
+    // lockoutSeconds: 900 (default)
 );
 ```
 
 - `passwordLogin()` and every method built on `doLogin()`, `verifyPassword()` / `verifyCredentials()` and
   `precheck()` count the attempt first: per client IP address (`login|ip|<ip bucket>`, default 20 per 15 minutes and
-  100 per day), then per account name (`login|account|<name>`, lower case and trimmed, default 10 per 15 minutes). A
+  100 per day), then per account name (`login|account|<name>`, trimmed, case-folded, without accents, default 10 per
+  15 minutes). A
   client blocked by its own limit uses up nothing of the account limit.
 - A blocked attempt is rejected before the user is loaded (no password hash, no counter in the database),
   `$authResult` is `AuthResultEnum::ERROR_RATE_LIMITED` and logged like any rejection (`logAuthResult()`, user ID
@@ -239,8 +252,9 @@ parent::__construct(
   "too many attempts, try again later" that does not depend on the account.
 - `logInVerifiedUser()` and `logInIdentifiedUser()` are not counted (verified in an earlier, counted step or by the
   identity provider).
-- `consumeCodeAttempt()` counts the one-time code of a second step per client IP address under its own key
-  (`login|code|ip|<ip bucket>`, default 30 per hour), so code attempts and logins do not use up each other's budget.
+- `consumeCodeAttempt()` counts the one-time code of a second step per client IP address and per account name under
+  their own keys (`login|code|ip|<ip bucket>`, default 30 per hour; `login|code|account|<name>`, default 10 per hour),
+  so code attempts and logins do not use up each other's budget and many addresses cannot guess one account's code.
   Every attempt is counted before the check, also the right code (a hit cannot be given back, and counting first is
   safe against parallel requests). Blocked: `$authResult` is `ERROR_RATE_LIMITED` and logged with the given user,
   `$retryAfterSeconds` is set, and the code must not be checked.
@@ -252,38 +266,42 @@ parent::__construct(
 ### Lock-out (wrong passwords)
 
 Wrong passwords are counted per user, **in the database, before the password is checked**, so parallel requests cannot
-try more passwords than allowed. The lock is permanent: a user who reached `$maxAllowedWrongPasswordAttempts` is refused
-(`ERROR_OUT_TRIED`), also with the right password, until the project sets a new password and resets the counter
-itself. A successful login does **not** reset the counter (the attempt of the right password is given back, so it only
-counts wrong ones). The project implements two methods of `AuthUser`, each one statement:
+try more passwords than allowed. A user who reached `$maxAllowedWrongPasswordAttempts` is refused (`ERROR_OUT_TRIED`),
+also with the right password, for `$lockoutSeconds` (default 15 minutes) after the last counted attempt. Then one more
+attempt is allowed; every further wrong one doubles the lock-out, at most one day (`AuthUser::getLockedUntil()`, e.g.
+for the message to the owner). The right password and every successful login reset the counter. The project stores
+the counter and the time of the last attempt (`AuthUser::$lastWrongPasswordAttempt`, constructor argument) and
+implements two methods of `AuthUser`, each one statement:
 
 ```php
-// Counts one attempt if the user is below the limit; false = limit reached, no password check
-protected function dbRegisterWrongPasswordAttempt(int $maxAllowedWrongPasswordAttempts): bool
-{
-    // UPDATE users SET wrong_login_attempts = wrong_login_attempts + 1
-    //   WHERE id = :id AND wrong_login_attempts < :max
-    return $this->updateUsers(id: $this->id, max: $maxAllowedWrongPasswordAttempts) === 1; // affected rows
+// Counts one attempt if the user is below the limit or the lock-out is over; false = locked, no password check
+protected function dbRegisterWrongPasswordAttempt(
+    int $maxAllowedWrongPasswordAttempts,
+    DateTimeImmutable $lockedBefore,
+    DateTimeImmutable $attemptTime,
+): bool {
+    // UPDATE users SET wrong_login_attempts = wrong_login_attempts + 1, last_wrong_login_attempt = :attemptTime
+    //   WHERE id = :id AND (wrong_login_attempts < :max OR last_wrong_login_attempt IS NULL
+    //   OR last_wrong_login_attempt <= :lockedBefore)
+    return $affectedRows === 1;
 }
 
-// Gives the attempt back after the right password
-protected function dbReleaseWrongPasswordAttempt(): void
+// After the right password or a successful login
+protected function dbResetWrongPasswordAttempts(): void
 {
-    // UPDATE users SET wrong_login_attempts = wrong_login_attempts - 1
-    //   WHERE id = :id AND wrong_login_attempts > 0
+    // UPDATE users SET wrong_login_attempts = 0, last_wrong_login_attempt = NULL WHERE id = :id
 }
 ```
 
 Never read the counter and write it afterwards. `AuthUser::$wrongPasswordAttempts` is the value of the request (for
-the lock-out check before the password); the database decides. A second factor counts the same way:
-`registerWrongPasswordAttempt()` of the `Authenticator` before the check, `releaseWrongPasswordAttempt()` after the
-right code. `dbConfirmSuccessfulLogin()` must not reset the counter either; the project's "set password" code does
-(`wrong_login_attempts = 0`).
+the lock-out check before the password); the database decides. Store both times in the same time zone as the clock.
+A second factor counts the same way: `registerWrongPasswordAttempt()` of the `Authenticator` before the check,
+`resetWrongPasswordAttempts()` after the right code.
 
 ### Login with a Microsoft account
 
-`MicrosoftAuthenticator` (OpenID Connect, ID token by form post) identifies the user by the **object ID and the tenant
-ID of the token** (claims `oid` and `tid`, GUIDs), never by the email address: users and tenant administrators can
+`MicrosoftAuthenticator` (OpenID Connect authorization code flow with PKCE, form post) identifies the user by the
+**object ID and the tenant ID of the token** (claims `oid` and `tid`, GUIDs), never by the email address: users and tenant administrators can
 change it, and Microsoft does not verify it. The project implements the lookup and stores both IDs per user:
 
 ```php
@@ -299,15 +317,24 @@ never by matching the email address automatically. Two ways: an administrator li
 ID as user name), or a migration script fills the columns from the directory of the tenant (Microsoft Graph, `id` of
 the user).
 
-The nonce is handled by yuf: `redirectToMicrosoftLogin(tenantId:, clientId:, redirectUri:)` creates it (32 random
-bytes), sends it to Microsoft and keeps it in its own cookie (`__Secure-yuf-sso-nonce`: `Secure`, `HttpOnly`,
-`SameSite=None`, path of the redirect URI, ten minutes). `microsoftIdTokenLogin(tenantId:, clientId:, redirectUri:,
-microsoftIdToken:)` (the same `redirectUri`) compares it with the token, and deletes the cookie in every case: a nonce
-is used once, a token without the cookie of the same browser fails. The project stores no nonce, and the session
-cookie keeps `Strict`.
+The secrets of the login are handled by yuf: `redirectToMicrosoftLogin(tenantId:, clientId:, redirectUri:)` creates
+`state`, nonce and PKCE code verifier (32 random bytes each), sends `state`, nonce and the code challenge (`S256`) to
+Microsoft and keeps all three in its own cookie (`__Host-yuf-sso-login-<hash of the redirect URI path>`: `Secure`,
+`HttpOnly`, `SameSite=None`, path `/`, no domain, ten minutes; other hosts of the domain cannot set it). The callback
+passes the posted values to `microsoftCodeLogin(tenantId:, clientId:, clientSecret:, redirectUri:, code:, state:)`
+(the same `redirectUri`; `''` for a missing value): it deletes the cookie in every case, checks `state`, counts the
+attempt per client IP address (`LoginRateLimit::consumeClient()`, the budget of the logins), redeems the
+code with the client secret and the code verifier at the token endpoint of the tenant and verifies the ID token
+(signature, claims, nonce). A callback without the cookie of the same browser fails. The project stores none of the
+secrets, and the session cookie keeps `Strict`.
 
-Microsoft posts the token from its own site: the route of the redirect URI needs `acceptsCrossSitePost: true`,
-otherwise it is refused. `microsoftIdTokenLogin()` checks the nonce before it touches the session; on `false` (failed
+The app registration in Microsoft Entra: platform "Web" with the redirect URI, a client secret (in the environment
+settings, never in the code; renew it before it expires), no implicit grant ("ID tokens" unticked). yuf reaches
+Microsoft (token endpoint, signing keys) over HTTPS with TLS 1.2 or newer through PHP streams: `allow_url_fopen` must be
+on.
+
+Microsoft posts `code` and `state` from its own site: the route of the redirect URI needs `acceptsCrossSitePost: true`,
+otherwise it is refused. `microsoftCodeLogin()` checks the cookie before it touches the session; on `false` (failed
 check) the view answers without the session too (no form with CSRF field, no `AuthSession`) ([Session cookie and links from other sites](#session-cookie-and-links-from-other-sites)).
 
 ### Login on another host
@@ -383,7 +410,9 @@ public function ticketLogin(string $subject): bool
 - **The directory is the trust boundary:** whoever can write it can log in on every site. Keep it outside the document
   roots, owned by the user of the web server (`0700`, files `0600`; a directory that group or others may write is
   refused); all hosts must run on one server as this user. Reading it reveals no usable secret: only hashes of the
-  IDs and browser secrets are stored.
+  IDs and browser secrets are stored. Every host of a directory trusts the others fully (a taken-over host can log in
+  on all of them): share a directory only between sites of the same trust level, e.g. not a customer site with an
+  admin backend.
   `subject` must mean the same user on the login host and on the sites (shared user database or a stable shared ID).
 - Every redirect to the login page stores a small file; expired files are deleted with a chance of 1 % per login
   request (`purgeProbabilityPercent:`) or by `purgeExpired()` (e.g. a cron job).

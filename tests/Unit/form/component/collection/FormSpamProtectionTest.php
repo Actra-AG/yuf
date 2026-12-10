@@ -87,6 +87,26 @@ final class FormSpamProtectionTest extends TestCase
         return new FixedClock(now: new DateTimeImmutable(datetime: '@' . $timestamp));
     }
 
+    /**
+     * The value of the hidden render time field in the HTML (its random part differs per rendering).
+     */
+    private static function renderedTime(string $html): string
+    {
+        if (preg_match(pattern: '/name="timestamp" value="([^"]*)"/', subject: $html, matches: $matches) !== 1) {
+            FormSpamProtectionTest::fail('The form has no render time.');
+        }
+
+        return $matches[1];
+    }
+
+    private static function spamCheckAt(int $timestamp): SpamCheck
+    {
+        return new SpamCheck(
+            clock: FormSpamProtectionTest::clockAt(timestamp: $timestamp),
+            secret: FormSpamProtectionTest::SECRET,
+        );
+    }
+
     private static function signedRenderTime(?string $sessionBinding = null): string
     {
         return new SpamCheck(
@@ -104,7 +124,7 @@ final class FormSpamProtectionTest extends TestCase
     }
 
     /**
-     * @return array<string, string>
+     * @return array{email: string, internal: string, timestamp: string, csrftoken: string}
      */
     private static function validPost(?string $sessionBinding = null): array
     {
@@ -150,10 +170,19 @@ final class FormSpamProtectionTest extends TestCase
     {
         $form = $this->createForm(now: FormSpamProtectionTest::RENDERED_AT, withCsrf: true);
 
-        $html = $form->render();
+        $renderedTime = FormSpamProtectionTest::renderedTime(html: $form->render());
 
-        $signed = FormSpamProtectionTest::signedRenderTime(sessionBinding: 'expected-token');
-        $this->assertStringContainsString('<input type="hidden" name="timestamp" value="' . $signed . '">', $html);
+        $spamCheck = FormSpamProtectionTest::spamCheckAt(timestamp: FormSpamProtectionTest::RENDERED_AT + 10);
+        $this->assertTrue($spamCheck->isValidRenderTime(
+            formName: 'contact',
+            signedRenderTime: $renderedTime,
+            sessionBinding: 'expected-token',
+        ));
+        $this->assertFalse($spamCheck->isValidRenderTime(
+            formName: 'contact',
+            signedRenderTime: $renderedTime,
+            sessionBinding: 'other-token',
+        ));
     }
 
     public function testFilledHoneypotIsAnErrorOfTheForm(): void
@@ -267,9 +296,10 @@ final class FormSpamProtectionTest extends TestCase
     public function testRenderingAfterFieldErrorsKeepsAValidPostedRenderTime(): void
     {
         $form = $this->createForm(now: FormSpamProtectionTest::RENDERED_AT + 3600);
-        $this->send(form: $form, post: ['email' => 'invalid'] + FormSpamProtectionTest::validPost());
+        $post = FormSpamProtectionTest::validPost();
+        $this->send(form: $form, post: ['email' => 'invalid'] + $post);
 
-        $this->assertStringContainsString('value="' . FormSpamProtectionTest::signedRenderTime() . '"', $form->render());
+        $this->assertStringContainsString('value="' . $post['timestamp'] . '"', $form->render());
     }
 
     /**
@@ -297,11 +327,13 @@ final class FormSpamProtectionTest extends TestCase
 
         $html = $form->render();
 
-        $currentTime = new SpamCheck(
-            clock: FormSpamProtectionTest::clockAt(timestamp: $now),
-            secret: FormSpamProtectionTest::SECRET,
-        )->signRenderTime(formName: 'contact', sessionBinding: null);
-        $this->assertStringContainsString('value="' . $currentTime . '"', $html);
+        $renderedTime = FormSpamProtectionTest::renderedTime(html: $html);
+        $this->assertStringStartsWith($now . '.', $renderedTime);
+        $this->assertTrue(FormSpamProtectionTest::spamCheckAt(timestamp: $now)->isValidRenderTime(
+            formName: 'contact',
+            signedRenderTime: $renderedTime,
+            sessionBinding: null,
+        ));
         $this->assertStringNotContainsString('posted', $html);
     }
 
@@ -334,13 +366,15 @@ final class FormSpamProtectionTest extends TestCase
         $own->addField(formField: new HiddenIntegerField(name: 'timestamp', value: FormSpamProtectionTest::RENDERED_AT));
         $own->addComponent(formComponent: new FormControl(name: 'submit', submitLabel: HtmlText::fromText(text: 'Send')));
 
+        $protectedHtml = $protected->render();
+
         $this->assertSame(
             str_replace(
                 search: 'value="' . FormSpamProtectionTest::RENDERED_AT . '"',
-                replace: 'value="' . FormSpamProtectionTest::signedRenderTime() . '"',
+                replace: 'value="' . FormSpamProtectionTest::renderedTime(html: $protectedHtml) . '"',
                 subject: $own->render(),
             ),
-            $protected->render(),
+            $protectedHtml,
         );
     }
 

@@ -53,6 +53,7 @@ final readonly class TemplateTagCollection
      * The built-in tags (`text`, `loadSubTpl`, `lang`, `snippet`, `print`, `date`, `options`) plus the own tags of a
      * project.
      *
+     * @param string $templateBaseDirectory A sub-template path from the template data must be below it (`loadSubTpl`)
      * @param list<TemplateTag> $ownTags
      *
      * @throws InvalidArgumentException if an own tag has the name of a built-in tag, of another own tag or a reserved
@@ -60,13 +61,14 @@ final readonly class TemplateTagCollection
      */
     public static function createDefault(
         LocaleHandler $localeHandler,
+        string $templateBaseDirectory,
         string $snippetsDirectory,
         Clock $clock,
         array $ownTags = [],
     ): TemplateTagCollection {
         return new TemplateTagCollection(
             new TextTag(),
-            new LoadSubTplTag(),
+            new LoadSubTplTag(templateBaseDirectory: $templateBaseDirectory),
             new LangTag(localeHandler: $localeHandler),
             new SnippetTag(snippetsDirectory: $snippetsDirectory),
             new PrintTag(),

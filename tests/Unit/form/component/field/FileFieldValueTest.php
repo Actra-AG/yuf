@@ -31,6 +31,8 @@ use stdClass;
  */
 final class FileFieldValueTest extends TestCase
 {
+    private const string RANDOM = '0123456789abcdef0123456789abcdef';
+    private const string FOREIGN_RANDOM = 'fedcba9876543210fedcba9876543210';
     private InMemoryFileUploadStorage $storage;
     private FixedFileTypeDetector $detector;
 
@@ -66,6 +68,25 @@ final class FileFieldValueTest extends TestCase
         }
 
         return $field;
+    }
+
+    /**
+     * A pointer of a field like the one of `createField()` (`<name>__<hash of its rules>__<32 hex>`).
+     */
+    private static function pointer(
+        string $random = FileFieldValueTest::RANDOM,
+        int $maxFileSize = 10 * 1024 * 1024,
+    ): string {
+        $field = new FileField(
+            name: 'file',
+            label: HtmlText::fromHtml(html: 'File'),
+            storage: new InMemoryFileUploadStorage(),
+            allowedFileTypes: [UploadFileType::plainText()],
+            maxFileUploadCount: 3,
+            maxFileSize: $maxFileSize,
+        );
+
+        return substr(string: $field->uniqueSessFileStorePointer, offset: 0, length: -32) . $random;
     }
 
     private function storedFile(string $name = 'old.txt', string $path = '/stored/old'): UploadedFile
@@ -445,22 +466,22 @@ final class FileFieldValueTest extends TestCase
     public function testNewUploadsAreAddedToTheKeptFiles(): void
     {
         $field = $this->createField();
-        $this->storage->preload('ptr', $this->storedFile());
+        $this->storage->preload(FileFieldValueTest::pointer(), $this->storedFile());
 
-        $field->validate(input: $this->request($this->uploads(names: ['new.txt']) + ['file_UID' => 'ptr']));
+        $field->validate(input: $this->request($this->uploads(names: ['new.txt']) + ['file_UID' => FileFieldValueTest::pointer()]));
 
         $this->assertSame(['old.txt', 'new.txt'], $this->fileNames($field));
-        $this->assertSame($field->getFiles(), $this->storage->getSavedFiles(pointer: 'ptr'));
+        $this->assertSame($field->getFiles(), $this->storage->getSavedFiles(pointer: FileFieldValueTest::pointer()));
     }
 
     public function testFileThatVanishedIsDropped(): void
     {
         $field = $this->createField();
         $file = $this->storedFile();
-        $this->storage->preload('ptr', $file);
+        $this->storage->preload(FileFieldValueTest::pointer(), $file);
         $this->storage->vanish($file);
 
-        $field->validate(input: $this->request(['file_UID' => 'ptr']));
+        $field->validate(input: $this->request(['file_UID' => FileFieldValueTest::pointer()]));
 
         $this->assertSame([], $field->getFiles());
     }
@@ -476,6 +497,9 @@ final class FileFieldValueTest extends TestCase
         yield 'space' => ['a b'];
         yield 'empty' => [''];
         yield 'only spaces' => ['   '];
+        yield 'no field name' => ['0123456789abcdef0123456789abcdef'];
+        yield 'short random part' => ['file__0123'];
+        yield 'upper case hex' => ['file__0123456789ABCDEF0123456789ABCDEF'];
     }
 
     #[DataProvider('invalidPointerProvider')]
@@ -491,22 +515,22 @@ final class FileFieldValueTest extends TestCase
 
     public function testPointerWithSurroundingWhitespaceIsTrimmed(): void
     {
-        $this->storage->issue(pointer: 'abc_1');
+        $this->storage->issue(pointer: FileFieldValueTest::pointer());
         $field = $this->createField();
 
-        $field->validate(input: $this->request(['file_UID' => ' abc_1 ']));
+        $field->validate(input: $this->request(['file_UID' => ' ' . FileFieldValueTest::pointer() . ' ']));
 
-        $this->assertSame('abc_1', $field->uniqueSessFileStorePointer);
+        $this->assertSame(FileFieldValueTest::pointer(), $field->uniqueSessFileStorePointer);
     }
 
     public function testPointerThatWasNotIssuedToTheUserIsIgnored(): void
     {
         $foreignFile = $this->storedFile(name: 'secret.txt', path: '/stored/foreign');
-        $this->storage->preloadWithoutIssuing(pointer: 'foreign_1', files: $foreignFile);
+        $this->storage->preloadWithoutIssuing(pointer: FileFieldValueTest::pointer(random: FileFieldValueTest::FOREIGN_RANDOM), files: $foreignFile);
         $field = $this->createField();
         $ownPointer = $field->uniqueSessFileStorePointer;
 
-        $field->validate(input: $this->request(['file_UID' => 'foreign_1']));
+        $field->validate(input: $this->request(['file_UID' => FileFieldValueTest::pointer(random: FileFieldValueTest::FOREIGN_RANDOM)]));
         $field->clearData();
 
         $this->assertSame($ownPointer, $field->uniqueSessFileStorePointer);
@@ -514,8 +538,33 @@ final class FileFieldValueTest extends TestCase
         $this->assertSame([$ownPointer], $this->storage->getClearedPointers());
         $this->assertSame(
             [$foreignFile->getHash() => $foreignFile],
-            $this->storage->getSavedFiles(pointer: 'foreign_1'),
+            $this->storage->getSavedFiles(pointer: FileFieldValueTest::pointer(random: FileFieldValueTest::FOREIGN_RANDOM)),
         );
+    }
+
+    /**
+     * A pointer of another field (other file types, sizes, re-encoding) is never taken over, also if it was issued to
+     * the user.
+     */
+    public function testPointerOfAnotherFieldIsIgnored(): void
+    {
+        $pointers = [
+            str_replace(search: 'file__', replace: 'other__', subject: FileFieldValueTest::pointer()),
+            str_replace(search: 'file__', replace: 'file_x__', subject: FileFieldValueTest::pointer()),
+            'file__0123456789abcdef0123456789abcdef',
+            // Same name, but another field with other rules (e.g. in another form)
+            FileFieldValueTest::pointer(maxFileSize: 1024),
+        ];
+        foreach ($pointers as $pointer) {
+            $this->storage->preload($pointer, $this->storedFile());
+            $field = $this->createField();
+            $ownPointer = $field->uniqueSessFileStorePointer;
+
+            $field->validate(input: $this->request(['file_UID' => $pointer]));
+
+            $this->assertSame($ownPointer, $field->uniqueSessFileStorePointer, $pointer);
+            $this->assertSame([], $field->getFiles(), $pointer);
+        }
     }
 
     public function testPointerOfTheFieldIsIssuedToTheUser(): void
@@ -540,25 +589,25 @@ final class FileFieldValueTest extends TestCase
         $field = $this->createField();
         $first = $this->storedFile(name: 'first.txt', path: '/stored/1');
         $second = $this->storedFile(name: 'second.txt', path: '/stored/2');
-        $this->storage->preload('ptr', $first, $second);
+        $this->storage->preload(FileFieldValueTest::pointer(), $first, $second);
 
-        $field->validate(input: $this->request(['file_UID' => 'ptr', 'file_removeAttachment' => $first->getHash()]));
+        $field->validate(input: $this->request(['file_UID' => FileFieldValueTest::pointer(), 'file_removeAttachment' => $first->getHash()]));
 
         $this->assertSame(['second.txt'], $this->fileNames($field));
         $this->assertSame([$first], $this->storage->getDeletedFiles());
         $this->assertSame([$first->getHash()], $field->getRemovedValues());
         $this->assertSame(['second.txt'], array_map(
             callback: static fn(UploadedFile $file): string => $file->name,
-            array: array_values(array: $this->storage->getSavedFiles(pointer: 'ptr')),
+            array: array_values(array: $this->storage->getSavedFiles(pointer: FileFieldValueTest::pointer())),
         ));
     }
 
     public function testRemovingAnUnknownFileDeletesNothingButIsReported(): void
     {
         $field = $this->createField();
-        $this->storage->preload('ptr', $this->storedFile());
+        $this->storage->preload(FileFieldValueTest::pointer(), $this->storedFile());
 
-        $field->validate(input: $this->request(['file_UID' => 'ptr', 'file_removeAttachment' => 'unknown']));
+        $field->validate(input: $this->request(['file_UID' => FileFieldValueTest::pointer(), 'file_removeAttachment' => 'unknown']));
 
         $this->assertSame(['old.txt'], $this->fileNames($field));
         $this->assertSame([], $this->storage->getDeletedFiles());
@@ -578,10 +627,10 @@ final class FileFieldValueTest extends TestCase
     {
         $field = $this->createField(maxFileUploadCount: 1);
         $file = $this->storedFile();
-        $this->storage->preload('ptr', $file);
+        $this->storage->preload(FileFieldValueTest::pointer(), $file);
 
         $field->validate(input: $this->request($this->uploads(names: ['new.txt']) + [
-            'file_UID' => 'ptr',
+            'file_UID' => FileFieldValueTest::pointer(),
             'file_removeAttachment' => $file->getHash(),
         ]));
 
@@ -606,11 +655,11 @@ final class FileFieldValueTest extends TestCase
     {
         $field = $this->createField(requiredError: HtmlText::fromHtml(html: 'Required'));
         $file = $this->storedFile();
-        $this->storage->preload('ptr', $file);
+        $this->storage->preload(FileFieldValueTest::pointer(), $file);
 
         $errors = $this->errorsOf(
             field: $field,
-            inputData: ['file_UID' => 'ptr', 'file_removeAttachment' => $file->getHash()],
+            inputData: ['file_UID' => FileFieldValueTest::pointer(), 'file_removeAttachment' => $file->getHash()],
         );
 
         $this->assertSame(['Required'], $errors);
@@ -653,9 +702,9 @@ final class FileFieldValueTest extends TestCase
     {
         $field = $this->createField(requiredError: HtmlText::fromHtml(html: 'Required'));
         $file = $this->storedFile();
-        $this->storage->preload('ptr', $file);
+        $this->storage->preload(FileFieldValueTest::pointer(), $file);
 
-        $errors = $this->errorsOf(field: $field, inputData: ['file' => $structure, 'file_UID' => 'ptr']);
+        $errors = $this->errorsOf(field: $field, inputData: ['file' => $structure, 'file_UID' => FileFieldValueTest::pointer()]);
 
         $this->assertSame(['The invalid input was ignored.'], $errors);
         $this->assertSame([], $this->storage->getStoredUploads());
@@ -689,9 +738,9 @@ final class FileFieldValueTest extends TestCase
     public function testInputThatIsNoUploadIsIgnored(mixed $input): void
     {
         $field = $this->createField();
-        $this->storage->preload('ptr', $this->storedFile());
+        $this->storage->preload(FileFieldValueTest::pointer(), $this->storedFile());
 
-        $valid = $field->validate(input: $this->request(['file' => $input, 'file_UID' => 'ptr']));
+        $valid = $field->validate(input: $this->request(['file' => $input, 'file_UID' => FileFieldValueTest::pointer()]));
 
         $this->assertTrue($valid);
         $this->assertSame(['old.txt'], $this->fileNames($field));
@@ -729,14 +778,14 @@ final class FileFieldValueTest extends TestCase
     public function testClearDataRemovesTheFilesOfThePointer(): void
     {
         $field = $this->createField();
-        $this->storage->preload('ptr', $this->storedFile());
-        $field->validate(input: $this->request(['file_UID' => 'ptr']));
+        $this->storage->preload(FileFieldValueTest::pointer(), $this->storedFile());
+        $field->validate(input: $this->request(['file_UID' => FileFieldValueTest::pointer()]));
 
         $field->clearData();
 
-        $this->assertSame(['ptr'], $this->storage->getClearedPointers());
+        $this->assertSame([FileFieldValueTest::pointer()], $this->storage->getClearedPointers());
         $this->assertSame([], $field->getFiles());
-        $this->assertSame([], $this->storage->load(pointer: 'ptr'));
+        $this->assertSame([], $this->storage->load(pointer: FileFieldValueTest::pointer()));
     }
 
     public function testUploadedFilesAreTheAddedValues(): void

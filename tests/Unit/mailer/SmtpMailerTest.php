@@ -327,6 +327,31 @@ final class SmtpMailerTest extends TestCase
         );
     }
 
+    public function testLogHasTheSizeOfTheMessageButNotItsContent(): void
+    {
+        $transport = new FakeSmtpTransport(replies: SmtpMailerTest::replies(authenticated: false));
+        $mailer = $this->mailer(transport: $transport, userName: '');
+        $mail = new TextMail(
+            senderEmail: 'send@example.com',
+            fromEmail: 'from@example.com',
+            fromName: 'From',
+            toEmail: 'to@example.com',
+            toName: 'To',
+            subject: 'Login',
+            textBody: 'Your code: 918273',
+        );
+        // The replies of the fake server expect three recipients
+        $mail->addCc(inputEmail: 'cc@example.com');
+        $mail->addBcc(inputEmail: 'bcc@example.com');
+
+        $mail->send(abstractMailer: $mailer);
+
+        $log = implode(separator: "\n", array: $mailer->log);
+        $this->assertStringNotContainsString('918273', $log);
+        $this->assertStringNotContainsString('Subject', $log);
+        $this->assertMatchesRegularExpression('/^\(message: \d+ lines, \d+ bytes\)$/m', $log);
+    }
+
     public function testEachDeliveryStartsWithAnEmptyLogAndReply(): void
     {
         $transport = new FakeSmtpTransport(

@@ -73,6 +73,9 @@ class Repositories
             timeZone: $environment->has(key: $prefix . 'timeZone')
                 ? $environment->getNullableString(key: $prefix . 'timeZone')
                 : $environment->timeZone,
+            tlsCaFile: $environment->has(key: $prefix . 'tlsCaFile')
+                ? $environment->getString(key: $prefix . 'tlsCaFile')
+                : null,
         );
     }
 

@@ -72,6 +72,7 @@ final class ContentHandlerTest extends TestCase
         return new Route(
             path: '/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewCallback: $viewCallback,
             viewClassPrefix: 'actra\\yuf\\tests\\Double',
             viewGroup: 'frontend',

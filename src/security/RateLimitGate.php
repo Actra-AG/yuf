@@ -56,11 +56,36 @@ final readonly class RateLimitGate
 
             return $result;
         } catch (InvalidArgumentException|RuntimeException $exception) {
-            $logger->logException(throwable: $exception);
-
-            return $failMode === RateLimitFailModeEnum::OPEN
-                ? RateLimitResult::allowed()
-                : RateLimitResult::blocked(retryAfterSeconds: RateLimitGate::FAIL_CLOSED_RETRY_SECONDS);
+            return RateLimitGate::applyFailMode(failMode: $failMode, logger: $logger, exception: $exception);
         }
+    }
+
+    /**
+     * Consumes the limits of one key, with the fail mode when it cannot count.
+     */
+    public static function consumeKey(
+        RateLimiter $rateLimiter,
+        RateLimitFailModeEnum $failMode,
+        Logger $logger,
+        string $key,
+        RateLimit ...$limits,
+    ): RateLimitResult {
+        try {
+            return $rateLimiter->consume($key, ...$limits);
+        } catch (InvalidArgumentException|RuntimeException $exception) {
+            return RateLimitGate::applyFailMode(failMode: $failMode, logger: $logger, exception: $exception);
+        }
+    }
+
+    private static function applyFailMode(
+        RateLimitFailModeEnum $failMode,
+        Logger $logger,
+        InvalidArgumentException|RuntimeException $exception,
+    ): RateLimitResult {
+        $logger->logException(throwable: $exception);
+
+        return $failMode === RateLimitFailModeEnum::OPEN
+            ? RateLimitResult::allowed()
+            : RateLimitResult::blocked(retryAfterSeconds: RateLimitGate::FAIL_CLOSED_RETRY_SECONDS);
     }
 }

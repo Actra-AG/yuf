@@ -22,8 +22,8 @@ use Override;
  */
 final readonly class DirectoryTemplateCache implements TemplateCache
 {
-    private const int DIRECTORY_MODE = 0o775;
-    private const int FILE_MODE = 0o664;
+    private const int DIRECTORY_MODE = 0o750;
+    private const int FILE_MODE = 0o640;
     private string $templateBaseDirectory;
 
     /**

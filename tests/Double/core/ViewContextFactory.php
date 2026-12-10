@@ -73,6 +73,7 @@ final class ViewContextFactory
             route: new Route(
                 path: '/',
                 viewDirectory: '/tmp/views/',
+                requiresLogin: false,
                 viewClassPrefix: $viewClassPrefix,
                 viewGroup: $viewGroup,
                 usesRequestLanguage: $requestLanguage !== null,

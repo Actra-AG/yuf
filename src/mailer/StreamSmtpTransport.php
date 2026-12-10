@@ -46,9 +46,10 @@ final class StreamSmtpTransport implements SmtpTransport
     private $stream = null;
 
     /**
-     * The TLS options of the connection: the certificate chain and the host name are verified.
+     * The TLS options of the connection (also of IMAP): the certificate chain and the host name are verified, and
+     * implicit TLS needs TLS 1.2 or 1.3 like STARTTLS.
      *
-     * @return array{ssl: array<string, bool|string>}
+     * @return array{ssl: array<string, bool|int|string>}
      */
     public static function createContextOptions(string $hostName): array
     {
@@ -60,6 +61,7 @@ final class StreamSmtpTransport implements SmtpTransport
                 'peer_name' => $hostName,
                 'SNI_enabled' => true,
                 'SNI_server_name' => $hostName,
+                'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
             ],
         ];
     }

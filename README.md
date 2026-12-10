@@ -42,8 +42,8 @@ require __DIR__ . '/../vendor/autoload.php';
 
 App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
-    ->withHtmlRoute(path: '/', viewGroup: 'frontend')
-    ->withFileRoute(path: '/export/', viewGroup: 'export', contentType: ContentType::createCsv())
+    ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
+    ->withFileRoute(path: '/export/', viewGroup: 'export', requiresLogin: false, contentType: ContentType::createCsv())
     ->run();
 ```
 

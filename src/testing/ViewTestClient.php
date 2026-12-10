@@ -304,6 +304,7 @@ final class ViewTestClient
         return new Route(
             path: $this->routePath,
             viewDirectory: $this->viewDirectory,
+            requiresLogin: false,
             viewClassPrefix: $this->viewClassPrefix,
             viewGroup: $this->viewGroup,
             defaultFileName: 'index.html',
@@ -332,6 +333,7 @@ final class ViewTestClient
             ),
             tags: TemplateTagCollection::createDefault(
                 localeHandler: $localeHandler,
+                templateBaseDirectory: $this->templateBaseDirectory,
                 snippetsDirectory: $this->snippetsDirectory ?? dirname(path: $this->viewDirectory) . '/snippets/',
                 clock: $this->clock,
                 ownTags: $this->templateTags,

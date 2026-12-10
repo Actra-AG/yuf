@@ -15,6 +15,7 @@ use actra\yuf\form\FormContext;
 use actra\yuf\html\HtmlDocument;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\request\JsonRequestBody;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\session\AbstractSessionHandler;
 use actra\yuf\session\Session;
 use actra\yuf\template\TemplateEngine;
@@ -63,6 +64,7 @@ final class ViewContext
         private readonly ?Closure $navigationProvider = null,
         private readonly ?Repositories $repositories = null,
         private readonly ?object $projectContext = null,
+        public readonly SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
     ) {}
 
     /**

@@ -44,7 +44,9 @@ $form->addSpamProtection(spamProtection: new SpamProtection(
   client IP address; 3 seconds to connect, 6 seconds in all). The response must have `success: true`, one of the
   `hostnames:` and the `action:`. A response is valid for 300 seconds and can be verified once.
 - `failMode:` decides what happens when Cloudflare cannot verify (not reachable, `internal-error`, a wrong secret
-  key): `CLOSED` blocks with `$captchaUnavailable`, `OPEN` lets the submit pass with the other rules only. The reason
+  key): `CLOSED` blocks with `$captchaUnavailable`, `OPEN` lets the submit pass with the other rules only, so a bot
+  passes too while Cloudflare is down. Errors the client can cause (`bad-request`, an invalid or used response) are
+  always invalid. The reason
   is logged with `logger:` either way, never the secret key or the response.
 - Tests and development: the test keys of Cloudflare
   (https://developers.cloudflare.com/turnstile/troubleshooting/testing/) always pass or fail; their answer has another

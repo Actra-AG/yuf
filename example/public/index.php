@@ -27,6 +27,7 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     ->withHtmlRoute(
         path: '/',
         viewGroup: 'frontend',
+        requiresLogin: false,
         viewFactory: new ViewMap()->add(
             fileTitle: 'index',
             create: fn(ViewContext $context): BaseView => new IndexView(context: $context),
@@ -36,6 +37,7 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     ->withHtmlRoute(
         path: '/backend/',
         viewGroup: 'backend',
+        requiresLogin: false,
         viewFactory: new ViewMap()->add(
             fileTitle: 'index',
             create: fn(ViewContext $context): BaseView => new BackendView(context: $context),

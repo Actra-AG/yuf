@@ -17,5 +17,10 @@ Changes by Actra AG (https://www.actra.ch), marked in every changed file:
   standard (strict types, enums, immutable objects).
 - Metadata (src/phone/data/) taken over from libphonenumber-for-php with a changed file header.
 
+Upstream version: taken over in February 2026; the exact release was not recorded. Security advisories of both
+projects are not reported for this copy (no Composer package): follow them by hand and record the release here when
+the code or the metadata is updated from upstream.
+Advisories checked up to: 10.12.2026.
+
 The adapted files are licensed under the Apache License, Version 2.0, like the original. The rest of yuf is licensed
 under the MIT License (see the file LICENSE in the root folder of yuf).

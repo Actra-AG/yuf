@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace actra\yuf\auth;
 
+use actra\yuf\clock\Clock;
 use actra\yuf\core\HttpRequest;
 use actra\yuf\datacheck\validatorTypes\IpValidator;
 use actra\yuf\security\RateLimitResult;
+use InvalidArgumentException;
 use LogicException;
 use SensitiveParameter;
 
@@ -23,10 +25,10 @@ use SensitiveParameter;
  * `$authResult` tells the project why a login failed (log, statistics). Show the user one and the same message for an
  * unknown user and a wrong password (and do not reveal a lock-out to anyone but the owner), otherwise the login tells
  * which user names exist. Password attempts are counted per user in the database before the password is checked and
- * given back after the right one (`AuthUser::registerWrongPasswordAttempt()`), so parallel requests cannot try more
- * passwords than allowed; a user with `$maxAllowedWrongPasswordAttempts` wrong attempts is locked out until the
- * project resets the counter by setting a new password, even with the right password. A successful login does not
- * reset the counter.
+ * reset after the right one (`AuthUser::registerWrongPasswordAttempt()`), so parallel requests cannot try more
+ * passwords than allowed; a user with `$maxAllowedWrongPasswordAttempts` wrong attempts is locked out for
+ * `$lockoutSeconds` after the last one, even with the right password, doubled with every further attempt after a
+ * lock-out (`AuthUser::getLockedUntil()`, at most one day). A successful login resets the counter.
  *
  * With a `LoginRateLimit`, every login, password verification and token request (`precheck()`) is counted per client
  * IP address and per account name before the user is loaded; a blocked attempt is rejected and logged as
@@ -47,13 +49,22 @@ abstract class Authenticator
      * @param AuthSession $authSession Where the login is stored (`ViewContext::$authSession`)
      * @param ?LoginRateLimit $loginRateLimit Counts the attempts per client IP address and account name; `null` as
      *     explicit opt-out (e.g. the login is limited elsewhere)
+     * @param Clock $clock The time of the password attempts and of the lock-out
+     * @param int $lockoutSeconds How long a user with `$maxAllowedWrongPasswordAttempts` is locked out (doubled with
+     *     every further attempt, at most `AuthUser::MAX_LOCKOUT_SECONDS`)
      */
     protected function __construct(
         protected readonly HttpRequest $httpRequest,
         protected readonly AuthSession $authSession,
         private readonly int $maxAllowedWrongPasswordAttempts,
         private readonly ?LoginRateLimit $loginRateLimit,
-    ) {}
+        private readonly Clock $clock,
+        private readonly int $lockoutSeconds = 900,
+    ) {
+        if ($lockoutSeconds < 1) {
+            throw new InvalidArgumentException(message: 'The lock-out must last at least 1 second.');
+        }
+    }
 
     public function passwordLogin(string $userName, #[SensitiveParameter] string $inputPassword): bool
     {
@@ -240,14 +251,15 @@ abstract class Authenticator
 
     /**
      * Counts an attempt to enter a one-time code (the second step of a login, see docs/session-and-login.md) per client
-     * IP address (`LoginRateLimit::consumeCode()`). Call it before the code is checked: every attempt costs one hit,
+     * IP address and account name (`LoginRateLimit::consumeCode()`). Call it before the code is checked: every attempt costs one hit,
      * also the right code, so parallel requests cannot try more codes than allowed. Blocked: `$authResult` is
      * `ERROR_RATE_LIMITED`, `$retryAfterSeconds` tells when the next attempt is allowed, the attempt is logged, and the
      * code must not be checked (not even a right one). Allowed (always without `LoginRateLimit`): nothing is logged and
      * `$authResult` stays `UNDEFINED`, so `rejectWrongCode()` or `logInVerifiedUser()` can follow.
      *
      * @param string $userName Of the pending user, as far as the project knows it (e.g. the email address), `''` if
-     *     there is none; written to the log
+     *     there is none; counted and written to the log. Take it from the session of the first step, never from the
+     *     form of the code
      * @param ?int $userId Of the pending user, `null` if there is none; written to the log
      *
      * @return bool Whether the code may be checked
@@ -267,11 +279,34 @@ abstract class Authenticator
         }
         $attempt = $this->createAttempt(userName: $userName);
         if ($this->applyRateLimitResult(
-            result: $this->loginRateLimit->consumeCode(ipAddress: $attempt->ipAddress),
+            result: $this->loginRateLimit->consumeCode(userName: $userName, ipAddress: $attempt->ipAddress),
         )) {
             return true;
         }
         $this->reject(authResult: AuthResultEnum::ERROR_RATE_LIMITED, attempt: $attempt, userId: $userId);
+
+        return false;
+    }
+
+    /**
+     * Counts a login attempt without user name per client IP address (`LoginRateLimit::consumeClient()`), e.g. the
+     * callback of a single sign-on before the external server is asked. Blocked: `$authResult` is
+     * `ERROR_RATE_LIMITED`, `$retryAfterSeconds` tells when the next attempt is allowed, and the attempt is logged.
+     *
+     * @return bool Whether the attempt may go on (always without `LoginRateLimit`)
+     */
+    protected function consumeClientAttempt(): bool
+    {
+        if ($this->loginRateLimit === null) {
+            return true;
+        }
+        $attempt = $this->createAttempt(userName: '');
+        if ($this->applyRateLimitResult(
+            result: $this->loginRateLimit->consumeClient(ipAddress: $attempt->ipAddress),
+        )) {
+            return true;
+        }
+        $this->reject(authResult: AuthResultEnum::ERROR_RATE_LIMITED, attempt: $attempt, userId: null);
 
         return false;
     }
@@ -427,9 +462,9 @@ abstract class Authenticator
             return AuthResultEnum::ERROR_NO_PASSWORD_LOGIN_ACTIVE;
         }
         // The attempt is counted in the database before the password is checked, so parallel requests cannot try more
-        // passwords than the limit allows; the right password gives it back
+        // passwords than the limit allows; the right password resets the counter
         if (!$this->registerWrongPasswordAttempt(authUser: $authUser)) {
-            // Locked out by a parallel request: the password is not checked. Costs the time of a verification.
+            // Locked out, or a parallel request counted first: the password is not checked. Costs the time of a verification.
             Password::spendVerificationTime(rawPassword: $passwordToCheck);
 
             return AuthResultEnum::ERROR_OUT_TRIED;
@@ -437,26 +472,28 @@ abstract class Authenticator
         if (!$storedPassword->isValid(rawPassword: $passwordToCheck)) {
             return AuthResultEnum::ERROR_WRONG_PASSWORD;
         }
-        $this->releaseWrongPasswordAttempt(authUser: $authUser);
+        $this->resetWrongPasswordAttempts(authUser: $authUser);
 
         return null;
     }
 
     /**
-     * Counts a password attempt (or a wrong second factor) of the user before it is checked: `false` if the user
-     * reached `$maxAllowedWrongPasswordAttempts`, then do not check it. Call `releaseWrongPasswordAttempt()` after the
-     * right one (see `AuthUser::registerWrongPasswordAttempt()`).
+     * Counts a password attempt (or a wrong second factor) of the user before it is checked: `false` if the user is
+     * locked out, then do not check it. Call `resetWrongPasswordAttempts()` after the right one (see
+     * `AuthUser::registerWrongPasswordAttempt()`).
      */
     protected function registerWrongPasswordAttempt(AuthUser $authUser): bool
     {
         return $authUser->registerWrongPasswordAttempt(
             maxAllowedWrongPasswordAttempts: $this->maxAllowedWrongPasswordAttempts,
+            lockoutSeconds: $this->lockoutSeconds,
+            now: $this->clock->now(),
         );
     }
 
-    protected function releaseWrongPasswordAttempt(AuthUser $authUser): void
+    protected function resetWrongPasswordAttempts(AuthUser $authUser): void
     {
-        $authUser->releaseWrongPasswordAttempt();
+        $authUser->resetWrongPasswordAttempts();
     }
 
     /**
@@ -476,7 +513,13 @@ abstract class Authenticator
         if (!$authUser->isActive) {
             return AuthResultEnum::ERROR_INACTIVE;
         }
-        if ($authUser->wrongPasswordAttempts >= $this->maxAllowedWrongPasswordAttempts) {
+        if (
+            $authUser->isLockedOut(
+                maxAllowedWrongPasswordAttempts: $this->maxAllowedWrongPasswordAttempts,
+                lockoutSeconds: $this->lockoutSeconds,
+                now: $this->clock->now(),
+            )
+        ) {
             return AuthResultEnum::ERROR_OUT_TRIED;
         }
 

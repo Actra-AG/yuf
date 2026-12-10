@@ -48,6 +48,10 @@ final readonly class DbConnectionParameters
         if ($initCommand !== null) {
             $options[Mysql::ATTR_INIT_COMMAND] = $initCommand;
         }
+        if ($dbSettings->tlsCaFile !== null) {
+            $options[Mysql::ATTR_SSL_CA] = $dbSettings->tlsCaFile;
+            $options[Mysql::ATTR_SSL_VERIFY_SERVER_CERT] = true;
+        }
 
         return new DbConnectionParameters(
             dsn: 'mysql:' . $dsn,
@@ -79,5 +83,20 @@ final readonly class DbConnectionParameters
         }
 
         return 'SET ' . implode(separator: ', ', array: $assignments);
+    }
+
+    /**
+     * Keeps the password out of `var_dump()`, `print_r()` and error logs.
+     *
+     * @return array{dsn: string, userName: ?string, password: ?string, options: array<int, bool|int|string>}
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'dsn' => $this->dsn,
+            'userName' => $this->userName,
+            'password' => $this->password === null ? null : '(hidden)',
+            'options' => $this->options,
+        ];
     }
 }

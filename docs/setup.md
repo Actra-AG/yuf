@@ -14,9 +14,9 @@ require __DIR__ . '/../vendor/autoload.php';
 
 App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
-    ->withHtmlRoute(path: '/', viewGroup: 'frontend', defaultFileTitle: 'home')
-    ->withHtmlRoute(path: '/news/', viewGroup: 'news', defaultFileTitle: 'overview')
-    ->withFileRoute(path: '/export/', viewGroup: 'export', contentType: ContentType::createCsv())
+    ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, defaultFileTitle: 'home')
+    ->withHtmlRoute(path: '/news/', viewGroup: 'news', requiresLogin: false, defaultFileTitle: 'overview')
+    ->withFileRoute(path: '/export/', viewGroup: 'export', requiresLogin: false, contentType: ContentType::createCsv())
     ->run();
 ```
 
@@ -34,6 +34,11 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     site taken over from another system; `.html` is then a 404. Prefer the default `.html`.
   - A `-` in the file name always separates path variables ([views.md](views.md#path-variables)): `/about-us` is the
     page `about` with the variable `us`, so a view must allow it (`MAX_ALLOWED_PATH_VARS`) or the request is a 404.
+- `requiresLogin:` (required, all three route methods): `true` checks before every view of the route that a user is
+  logged in (`AuthSession::isLoggedIn()`); a visitor without login gets the login page (`withLoginTarget()`) or 401,
+  so a page of a backend cannot be left open by a view that forgot its rights. The login page itself is exempt, other
+  pages with `publicFileTitles: ['passwordReset']`. `false`: a public route. The views still check their
+  `requiredAccessRights`.
 - `withFileRoute()`: CSV, PDF, JSON and other files, only with the extension of the content type.
 - `withJsonRoute()`: JSON at paths without extension (`/api/v1/domains`: REST API, webhooks, cron calls); a path with
   extension is a 404.
@@ -49,6 +54,13 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   ([session-and-login.md](session-and-login.md#session-cookie-and-links-from-other-sites)).
 - `withCsp()`, `withoutSession()`, `withSessionHandler()`, `withLogger()`, `withLoginTarget()`, `withTemplateTags()`,
   `withNavigation()`, `withExceptionHandler()`: the arguments of `Core::prepareHttpResponse()`.
+- `withSecurityHeaders(securityHeaderSettings: new SecurityHeaderSettings(…))`: the headers of HTML pages next to the
+  CSP. Default: `Cross-Origin-Opener-Policy: same-origin` (`SAME_ORIGIN_ALLOW_POPUPS` for payment popups), a
+  `Permissions-Policy` that turns off camera, microphone, geolocation, payment and other device features
+  (`permissionsPolicy: 'geolocation=(self)'` to allow one), HSTS without `includeSubDomains` (opt-in). `X-Frame-Options`
+  follows `frame-ancestors` of the CSP (`DENY` without CSP). JSON, text and files send the same HSTS: pass
+  `$this->context->securityHeaderSettings` to `FileHandler::output()`, `CsvFile::pushDownloadAndExit()`,
+  `DbResultTable::exportCsv()` and the `HttpResponse` factories in views.
 - `withProjectContext(projectContext: new ProjectContext(…))`: the services of the project for its views
   (`$this->projectContext()`, [views.md](views.md#services-of-the-project)); views need no constructor argument and
   the view factories no `create` closure for it.
@@ -111,7 +123,7 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     ->withLanguage(code: 'de', locale: 'de_CH.UTF-8')
     ->withLanguage(code: 'en', locale: 'en_GB.UTF-8')
     ->withRequestLanguageProvider(requestLanguageProvider: new ProfileLanguageProvider(…))
-    ->withHtmlRoute(path: '/', viewGroup: 'backend', usesRequestLanguage: true)
+    ->withHtmlRoute(path: '/', viewGroup: 'backend', requiresLogin: false, usesRequestLanguage: true)
     ->withLanguageSwitchRoute(path: '/language/')
     ->run();
 ```

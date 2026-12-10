@@ -12,6 +12,7 @@ namespace actra\yuf\tests\Double\auth;
 use actra\yuf\auth\AuthResultEnum;
 use actra\yuf\auth\AuthSession;
 use actra\yuf\auth\AuthUser;
+use actra\yuf\auth\LoginRateLimit;
 use actra\yuf\auth\MicrosoftAuthenticator;
 use actra\yuf\clock\FixedClock;
 use actra\yuf\core\HttpRequest;
@@ -36,6 +37,8 @@ final class TestMicrosoftAuthenticator extends MicrosoftAuthenticator
         string $cacheDirectory,
         private readonly ?AuthUser $authUser,
         RecordingSsoNonceCookieWriter $nonceCookieWriter,
+        FakeMicrosoftTokenClient $tokenClient,
+        ?LoginRateLimit $loginRateLimit = null,
         private readonly string $knownObjectId = '99999999-8888-7777-6666-555555555555',
         private readonly string $knownTenantId = '11111111-2222-3333-4444-555555555555',
     ) {
@@ -43,21 +46,30 @@ final class TestMicrosoftAuthenticator extends MicrosoftAuthenticator
             httpRequest: $httpRequest,
             authSession: $authSession,
             maxAllowedWrongPasswordAttempts: 3,
-            loginRateLimit: null,
+            loginRateLimit: $loginRateLimit,
             logDirectory: $logDirectory,
             cacheDirectory: $cacheDirectory,
             clock: new FixedClock(now: new DateTimeImmutable()),
             nonceCookieWriter: $nonceCookieWriter,
+            tokenClient: $tokenClient,
         );
     }
 
-    public function login(string $tenantId, string $clientId, string $redirectUri, string $idToken): bool
-    {
-        return $this->microsoftIdTokenLogin(
+    public function login(
+        string $tenantId,
+        string $clientId,
+        string $clientSecret,
+        string $redirectUri,
+        string $code,
+        string $state,
+    ): bool {
+        return $this->microsoftCodeLogin(
             tenantId: $tenantId,
             clientId: $clientId,
+            clientSecret: $clientSecret,
             redirectUri: $redirectUri,
-            microsoftIdToken: $idToken,
+            code: $code,
+            state: $state,
         );
     }
 

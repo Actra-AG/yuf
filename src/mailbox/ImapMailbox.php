@@ -40,7 +40,9 @@ interface ImapMailbox
     /**
      * Reads the whole message without marking it as seen.
      *
-     * @throws ImapException if the folder has no message with this UID
+     * @throws ImapMessageTooLargeException if the message is larger than `ImapSettings::$maxMessageBytes`; move it
+     *                                      to another folder, so it does not block the next runs
+     * @throws ImapException                if the folder has no message with this UID
      */
     public function fetchMessage(int $uid): ReceivedMail;
 

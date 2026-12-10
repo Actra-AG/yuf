@@ -16,6 +16,7 @@ use actra\yuf\core\ResponseSentException;
 use actra\yuf\db\DbRow;
 use actra\yuf\db\DbRowValueException;
 use actra\yuf\html\HtmlText;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\session\ArraySessionStorage;
 use actra\yuf\session\Session;
 use actra\yuf\table\column\ActionsColumn;
@@ -82,7 +83,7 @@ final class DbResultTableCsvExportTest extends TestCase
     private function export(DbResultTable $table, RecordingResponseSender $sender): string
     {
         try {
-            $table->exportCsv(fileName: 'users.csv', clock: new FixedClock(now: new DateTimeImmutable()), responseSender: $sender);
+            $table->exportCsv(fileName: 'users.csv', clock: new FixedClock(now: new DateTimeImmutable()), securityHeaderSettings: new SecurityHeaderSettings(), responseSender: $sender);
         } catch (ResponseSentException) {
             // The double throws instead of ending the process
         }
@@ -258,6 +259,6 @@ final class DbResultTableCsvExportTest extends TestCase
         $table = $this->createTable(sql: 'SELECT id, name FROM users');
 
         $this->expectExceptionObject(new DbRowValueException(message: 'Column "age" does not exist in the row.'));
-        $table->exportCsv(fileName: 'users.csv', clock: new FixedClock(now: new DateTimeImmutable()), responseSender: new RecordingResponseSender());
+        $table->exportCsv(fileName: 'users.csv', clock: new FixedClock(now: new DateTimeImmutable()), securityHeaderSettings: new SecurityHeaderSettings(), responseSender: new RecordingResponseSender());
     }
 }

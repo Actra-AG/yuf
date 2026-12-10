@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 namespace actra\yuf\auth;
 
+use DateInterval;
+use DateTimeImmutable;
+use InvalidArgumentException;
 use SensitiveParameter;
 
 /**
@@ -18,7 +21,12 @@ use SensitiveParameter;
  */
 abstract class AuthUser
 {
+    /** The longest lock-out, however many attempts were counted */
+    public const int MAX_LOCKOUT_SECONDS = 86_400;
+
     /**
+     * @param ?DateTimeImmutable $lastWrongPasswordAttempt When the last attempt was counted
+     *     (`registerWrongPasswordAttempt()`), `null` if none is stored
      * @param ?Password $password `null` for a user without password: a password login is refused
      *     (`AuthResultEnum::ERROR_NO_PASSWORD_LOGIN_ACTIVE`, not counted), the other login methods work
      * @param list<string> $ipWhitelist IP addresses and ranges the user may log in from (see
@@ -28,6 +36,7 @@ abstract class AuthUser
         public readonly int $id,
         public readonly bool $isActive,
         public private(set) int $wrongPasswordAttempts,
+        public private(set) ?DateTimeImmutable $lastWrongPasswordAttempt,
         private readonly AccessRightCollection $accessRightCollection,
         public private(set) ?Password $password,
         public readonly array $ipWhitelist,
@@ -43,61 +52,130 @@ abstract class AuthUser
     }
 
     /**
-     * Counts a password attempt in the database before the password is checked. `false` if the user is locked out
-     * already (the limit is reached): the password must not be checked then. Several requests of one user cannot get
-     * more attempts than the limit, because the database decides (see `dbRegisterWrongPasswordAttempt()`). The
-     * attempt counts until `releaseWrongPasswordAttempt()` gives it back after the right password.
-     *
-     * The lock stays until the project sets a new password and resets the counter itself (e.g. with the new
-     * password): a successful login does not reset it.
+     * The end of the lock-out: `$lockoutSeconds` after the last counted attempt once the user has
+     * `$maxAllowedWrongPasswordAttempts`, doubled with every further attempt, at most `MAX_LOCKOUT_SECONDS`. `null` below
+     * the limit or without a stored time of the last attempt.
      */
-    public function registerWrongPasswordAttempt(int $maxAllowedWrongPasswordAttempts): bool
+    public function getLockedUntil(int $maxAllowedWrongPasswordAttempts, int $lockoutSeconds): ?DateTimeImmutable
     {
-        $isRegistered = $this->dbRegisterWrongPasswordAttempt(
+        if ($lockoutSeconds < 1) {
+            throw new InvalidArgumentException(message: 'The lock-out must last at least 1 second.');
+        }
+        $lastAttempt = $this->lastWrongPasswordAttempt;
+        if ($this->wrongPasswordAttempts < $maxAllowedWrongPasswordAttempts || $lastAttempt === null) {
+            return null;
+        }
+        $seconds = $this->getLockoutDuration(
             maxAllowedWrongPasswordAttempts: $maxAllowedWrongPasswordAttempts,
+            lockoutSeconds: $lockoutSeconds,
         );
-        if (!$isRegistered) {
-            $this->wrongPasswordAttempts = max($this->wrongPasswordAttempts, $maxAllowedWrongPasswordAttempts);
 
+        return $lastAttempt->add(interval: new DateInterval(duration: 'PT' . $seconds . 'S'));
+    }
+
+    /**
+     * The seconds of the lock-out with the current attempts (at least `$lockoutSeconds`).
+     */
+    private function getLockoutDuration(int $maxAllowedWrongPasswordAttempts, int $lockoutSeconds): int
+    {
+        // Limited exponent: 2 ** 20 times any lock-out is longer than the maximum
+        $exponent = min(max($this->wrongPasswordAttempts - $maxAllowedWrongPasswordAttempts, 0), 20);
+
+        return min($lockoutSeconds * 2 ** $exponent, AuthUser::MAX_LOCKOUT_SECONDS);
+    }
+
+    public function isLockedOut(
+        int $maxAllowedWrongPasswordAttempts,
+        int $lockoutSeconds,
+        DateTimeImmutable $now,
+    ): bool {
+        $lockedUntil = $this->getLockedUntil(
+            maxAllowedWrongPasswordAttempts: $maxAllowedWrongPasswordAttempts,
+            lockoutSeconds: $lockoutSeconds,
+        );
+
+        return $lockedUntil !== null && $now < $lockedUntil;
+    }
+
+    /**
+     * Counts a password attempt in the database before the password is checked. `false` if the user is locked out
+     * (`isLockedOut()`, also by a parallel request): the password must not be checked then. The database decides (see `dbRegisterWrongPasswordAttempt()`), so parallel requests cannot get more
+     * attempts than the limit. The right password resets the counter (`resetWrongPasswordAttempts()`).
+     */
+    public function registerWrongPasswordAttempt(
+        int $maxAllowedWrongPasswordAttempts,
+        int $lockoutSeconds,
+        DateTimeImmutable $now,
+    ): bool {
+        if (
+            $this->isLockedOut(
+                maxAllowedWrongPasswordAttempts: $maxAllowedWrongPasswordAttempts,
+                lockoutSeconds: $lockoutSeconds,
+                now: $now,
+            )
+        ) {
+            return false;
+        }
+        $lockoutDuration = $this->getLockoutDuration(
+            maxAllowedWrongPasswordAttempts: $maxAllowedWrongPasswordAttempts,
+            lockoutSeconds: $lockoutSeconds,
+        );
+        if (
+            !$this->dbRegisterWrongPasswordAttempt(
+                maxAllowedWrongPasswordAttempts: $maxAllowedWrongPasswordAttempts,
+                lockedBefore: $now->sub(interval: new DateInterval(duration: 'PT' . $lockoutDuration . 'S')),
+                attemptTime: $now,
+            )
+        ) {
             return false;
         }
         $this->wrongPasswordAttempts++;
+        $this->lastWrongPasswordAttempt = $now;
 
         return true;
     }
 
     /**
-     * Gives back the attempt of `registerWrongPasswordAttempt()` after the right password (or the right second factor):
-     * the counter is as before the login.
+     * Resets the counter after the right password (or the right second factor) and after a successful login.
      */
-    public function releaseWrongPasswordAttempt(): void
+    public function resetWrongPasswordAttempts(): void
     {
-        $this->dbReleaseWrongPasswordAttempt();
-        $this->wrongPasswordAttempts = max(0, $this->wrongPasswordAttempts - 1);
+        if ($this->wrongPasswordAttempts === 0 && $this->lastWrongPasswordAttempt === null) {
+            return;
+        }
+        $this->dbResetWrongPasswordAttempts();
+        $this->wrongPasswordAttempts = 0;
+        $this->lastWrongPasswordAttempt = null;
     }
 
     /**
-     * Atomically counts one attempt, only if the user is below the limit, in one statement:
-     * `UPDATE users SET wrong_login_attempts = wrong_login_attempts + 1 WHERE id = ? AND wrong_login_attempts < ?`
-     * (the limit is the bound argument). Never read the counter first and write it afterwards: parallel requests would
-     * all pass the check.
+     * Atomically counts one attempt, only if the user is below the limit or the lock-out is over, in one statement
+     * (all values as bound arguments):
+     * `UPDATE users SET wrong_login_attempts = wrong_login_attempts + 1, last_wrong_login_attempt = :attemptTime
+     * WHERE id = :id AND (wrong_login_attempts < :max OR last_wrong_login_attempt IS NULL
+     * OR last_wrong_login_attempt <= :lockedBefore)`. Never read the counter first and write it afterwards: parallel
+     * requests would all pass the check.
      *
-     * @return bool `true` if the attempt was counted (one row changed), `false` if the user reached the limit
+     * @return bool `true` if the attempt was counted (one row changed), `false` if the user is locked out
      */
-    abstract protected function dbRegisterWrongPasswordAttempt(int $maxAllowedWrongPasswordAttempts): bool;
+    abstract protected function dbRegisterWrongPasswordAttempt(
+        int $maxAllowedWrongPasswordAttempts,
+        DateTimeImmutable $lockedBefore,
+        DateTimeImmutable $attemptTime,
+    ): bool;
 
     /**
-     * Gives back one attempt, in one statement:
-     * `UPDATE users SET wrong_login_attempts = wrong_login_attempts - 1 WHERE id = ? AND wrong_login_attempts > 0`.
+     * `UPDATE users SET wrong_login_attempts = 0, last_wrong_login_attempt = NULL WHERE id = ?`
      */
-    abstract protected function dbReleaseWrongPasswordAttempt(): void;
+    abstract protected function dbResetWrongPasswordAttempts(): void;
 
     /**
-     * Does not reset the wrong password attempts: a user who guessed rightly after `N - 1` wrong attempts is not
-     * back at zero. Only a new password resets them (in the project's own code that sets it).
+     * Resets the wrong password attempts and stores the login.
      */
     public function confirmSuccessfulLogin(): int
     {
+        $this->resetWrongPasswordAttempts();
+
         return $this->dbConfirmSuccessfulLogin();
     }
 

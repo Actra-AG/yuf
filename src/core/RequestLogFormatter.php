@@ -13,11 +13,12 @@ namespace actra\yuf\core;
  * Describes a request for the error log without secrets (control characters of values are escaped, so a value stays
  * on its line): the request line (without the query string), host, IP
  * address, user agent, referrer (without query string and fragment), a fixed list of server variables, the query
- * and post parameters with masked values, the names of the uploaded files and the names (never the values) of the
- * cookies.
+ * parameters with masked values, the names and value lengths (never the values: passwords, codes and personal data)
+ * of the post parameters, the names of the uploaded files and the names (never the values) of the cookies.
  *
- * A value is masked (`***`) if the parameter name contains `password`, `token`, `secret`, `csrf`, `key` or `auth`
- * (case-insensitive), at any depth; an array under such a name is masked as a whole.
+ * A value is masked (`***`) if the parameter name contains one of `SECRET_NAME_PARTS` (case-insensitive), at any
+ * depth; an array under such a name is masked as a whole. The list masks some harmless names too (`shipping`
+ * contains `pin`): a secret in the log is worse.
  *
  * @internal
  */
@@ -26,7 +27,25 @@ final readonly class RequestLogFormatter
     public const string MASK = '***';
 
     /** Parts of parameter names whose values are masked. */
-    private const array SECRET_NAME_PARTS = ['password', 'token', 'secret', 'csrf', 'key', 'auth'];
+    private const array SECRET_NAME_PARTS = [
+        'passw',
+        'pwd',
+        'pass_',
+        'token',
+        'secret',
+        'csrf',
+        'key',
+        'auth',
+        'pin',
+        'otp',
+        'code',
+        'iban',
+        'card',
+        'cvc',
+        'cvv',
+        'session',
+        'sig',
+    ];
 
     /**
      * The server variables that are logged. Everything else is left out: the environment of the server may contain
@@ -69,8 +88,8 @@ final readonly class RequestLogFormatter
         $lines[] = 'Query parameters (secrets masked) = '
             . $this->printValues(values: $this->maskSecrets(values: $httpRequest->getQueryParameters()));
         $lines[] = '';
-        $lines[] = 'Post parameters (secrets masked) = '
-            . $this->printValues(values: $this->maskSecrets(values: $httpRequest->getPostParameters()));
+        $lines[] = 'Post parameters (names and lengths) = '
+            . $this->printValues(values: $this->describeLengths(values: $httpRequest->getPostParameters()));
         $lines[] = '';
         $lines[] = 'Uploaded files = '
             . $this->printValues(values: $this->maskSecrets(values: $this->withoutTemporaryPaths(
@@ -103,6 +122,27 @@ final readonly class RequestLogFormatter
         }
 
         return $masked;
+    }
+
+    /**
+     * The values replaced by their length, e.g. `(5 characters)`, arrays kept as structure.
+     *
+     * @param array<array-key, mixed> $values
+     *
+     * @return array<array-key, mixed>
+     */
+    private function describeLengths(array $values): array
+    {
+        $described = [];
+        foreach ($values as $name => $value) {
+            $described[$name] = match (true) {
+                is_array(value: $value) => $this->describeLengths(values: $value),
+                is_string(value: $value) => '(' . mb_strlen(string: $value) . ' characters)',
+                default => '(' . get_debug_type(value: $value) . ')',
+            };
+        }
+
+        return $described;
     }
 
     private function isSecretName(int|string $name): bool

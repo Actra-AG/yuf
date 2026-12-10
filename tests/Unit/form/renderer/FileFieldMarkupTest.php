@@ -29,7 +29,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class FileFieldMarkupTest extends TestCase
 {
-    private const string POINTER = 'ptr1';
+    /** The pointer in the expected HTML; replaced with the pointer the field issued */
+    private const string POINTER = 'file__0123456789abcdef0123456789abcdef';
     private const string FIRST_PATH = '/tmp/v332files/a';
     private const string SECOND_PATH = '/tmp/v332files/b';
     private static int $formCounter = 0;
@@ -53,18 +54,12 @@ final class FileFieldMarkupTest extends TestCase
         ];
     }
 
-    private function createStorage(bool $withFirstFile): InMemoryFileUploadStorage
+    private function preloadFirstFile(InMemoryFileUploadStorage $storage, string $pointer): void
     {
-        $storage = new InMemoryFileUploadStorage();
-        $storage->issue(pointer: FileFieldMarkupTest::POINTER);
-        if ($withFirstFile) {
-            $storage->preload(
-                FileFieldMarkupTest::POINTER,
-                new UploadedFile(name: 'first.txt', type: 'text/plain', size: 1, path: FileFieldMarkupTest::FIRST_PATH),
-            );
-        }
-
-        return $storage;
+        $storage->preload(
+            $pointer,
+            new UploadedFile(name: 'first.txt', type: 'text/plain', size: 1, path: FileFieldMarkupTest::FIRST_PATH),
+        );
     }
 
     /**
@@ -90,7 +85,7 @@ final class FileFieldMarkupTest extends TestCase
         $field = new FileField(
             name: 'file',
             label: HtmlText::fromHtml(html: 'File'),
-            storage: $this->createStorage(withFirstFile: $withFirstFile),
+            storage: $storage = new InMemoryFileUploadStorage(),
             allowedFileTypes: [UploadFileType::plainText()],
             requiredError: HtmlText::fromHtml(html: 'Req'),
             maxFileUploadCount: $maxFileUploadCount,
@@ -99,9 +94,21 @@ final class FileFieldMarkupTest extends TestCase
         );
         $form->addField(formField: $field);
 
-        $field->validate(input: $this->request($inputData + ['file_UID' => FileFieldMarkupTest::POINTER]));
+        $pointer = $field->uniqueSessFileStorePointer;
+        if ($withFirstFile) {
+            $this->preloadFirstFile(storage: $storage, pointer: $pointer);
+        }
 
-        $this->assertSame(str_replace(search: '{form}', replace: $formName, subject: $expectedHtml), $form->render());
+        $field->validate(input: $this->request($inputData + ['file_UID' => $pointer]));
+
+        $this->assertSame(
+            str_replace(
+                search: ['{form}', FileFieldMarkupTest::POINTER],
+                replace: [$formName, $pointer],
+                subject: $expectedHtml,
+            ),
+            $form->render(),
+        );
     }
 
     /**
@@ -120,7 +127,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</dt><dd class="has-error"><div class="fileupload-enhanced" data-max-files="3">'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Req</div></dd>'
               . '</dl></form>',
         ];
@@ -136,7 +143,7 @@ final class FileFieldMarkupTest extends TestCase
               . '<span>first.txt</span> <button type="submit" name="file_removeAttachment" '
               . 'value="6c6357ee2f6f54e95ccddc8cb628dd952c3e15037c1a7d08c0a3a172d42a3ded">löschen</button>'
               . '</li></ul><input type="file" name="file[]" id="file" accept=".txt" multiple>'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div></dd></dl></form>',
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div></dd></dl></form>',
         ];
         yield 'too_big' => [
             FileFieldMarkupTest::upload(names: ['a "q".txt'], errors: [UPLOAD_ERR_INI_SIZE], sizes: [0]),
@@ -153,7 +160,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Die Datei war zu '
               . 'gross: a &quot;q&quot;.txt</div>'
               . '</dd></dl></form>',
@@ -173,7 +180,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Die Datei war zu '
               . 'gross: b.txt</div>'
               . '</dd></dl></form>',
@@ -193,7 +200,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Die Datei wurde '
               . 'unvollständig hochgeladen: &lt;c&gt;.txt</div>'
               . '</dd></dl></form>',
@@ -213,7 +220,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Es ist ein '
               . 'technischer Fehler beim Hochladen der Datei aufgetreten: d.txt</div>'
               . '</dd></dl></form>',
@@ -233,7 +240,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Es ist ein '
               . 'technischer Fehler beim Hochladen der Datei aufgetreten: d.txt</div>'
               . '</dd></dl></form>',
@@ -250,7 +257,7 @@ final class FileFieldMarkupTest extends TestCase
               . '<span>first.txt</span> <button type="submit" name="file_removeAttachment" '
               . 'value="6c6357ee2f6f54e95ccddc8cb628dd952c3e15037c1a7d08c0a3a172d42a3ded">löschen</button>'
               . '</li></ul><input type="file" name="file[]" id="file" accept=".txt" multiple>'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div></dd></dl></form>',
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div></dd></dl></form>',
         ];
         yield 'empty_file' => [
             FileFieldMarkupTest::upload(names: ['e.txt'], errors: [UPLOAD_ERR_OK], sizes: [0]),
@@ -267,7 +274,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Die Datei war '
               . 'leer: e.txt</div>'
               . '</dd></dl></form>',
@@ -287,7 +294,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Es wurde bereits '
               . 'eine Datei mit dem Dateinamen "first.txt" hochgeladen.</div>'
               . '</dd></dl></form>',
@@ -307,7 +314,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Dup '
               . '<i>first.txt</i>'
               . '</div></dd></dl></form>',
@@ -327,7 +334,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Nur 3 Datei(en) '
               . 'möglich.</div>'
               . '</dd></dl></form>',
@@ -347,7 +354,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</li></ul>'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Max <b>3</b>'
               . '</div></dd></dl></form>',
         ];
@@ -362,7 +369,7 @@ final class FileFieldMarkupTest extends TestCase
               . '</dt><dd class="has-error"><div class="fileupload-enhanced" data-max-files="3">'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Req</div></dd>'
               . '</dl></form>',
         ];
@@ -378,7 +385,7 @@ final class FileFieldMarkupTest extends TestCase
               . '<span>first.txt</span> <button type="submit" name="file_removeAttachment" '
               . 'value="6c6357ee2f6f54e95ccddc8cb628dd952c3e15037c1a7d08c0a3a172d42a3ded">löschen</button>'
               . '</li></ul><input type="file" name="file[]" id="file" accept=".txt" multiple>'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div></dd></dl></form>',
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div></dd></dl></form>',
         ];
         yield 'mixed_errors' => [
             FileFieldMarkupTest::upload(
@@ -395,18 +402,38 @@ final class FileFieldMarkupTest extends TestCase
               . '</dt><dd class="has-error"><div class="fileupload-enhanced" data-max-files="5">'
               . '<input type="file" name="file[]" id="file" accept=".txt" multiple aria-invalid="true" '
               . 'aria-describedby="file-error">'
-              . '<input type="hidden" name="file_UID" value="ptr1"></div>'
+              . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>'
               . '<div class="form-input-error" id="file-error" role="alert" aria-live="assertive">Die Datei war zu '
               . 'gross: big.txt<br>Die Datei war leer: ok-empty.txt<br>Req</div>'
               . '</dd></dl></form>',
         ];
     }
 
+    /**
+     * The HTML of the field with the pointer of the expected HTML instead of the issued one.
+     */
+    private static function withTestPointer(FileField $field): string
+    {
+        return str_replace(
+            search: $field->uniqueSessFileStorePointer,
+            replace: FileFieldMarkupTest::POINTER,
+            subject: $field->render(),
+        );
+    }
+
     private function createFieldWithTwoFiles(int $maxFileUploadCount): FileField
     {
         $storage = new InMemoryFileUploadStorage();
+        $field = new FileField(
+            name: 'file',
+            label: HtmlText::fromHtml(html: 'File'),
+            storage: $storage,
+            allowedFileTypes: [UploadFileType::plainText()],
+            requiredError: HtmlText::fromHtml(html: 'Req'),
+            maxFileUploadCount: $maxFileUploadCount,
+        );
         $storage->preload(
-            FileFieldMarkupTest::POINTER,
+            $field->uniqueSessFileStorePointer,
             new UploadedFile(
                 name: 'first "file".txt',
                 type: 'text/plain',
@@ -420,16 +447,8 @@ final class FileFieldMarkupTest extends TestCase
                 path: FileFieldMarkupTest::SECOND_PATH,
             ),
         );
-        $field = new FileField(
-            name: 'file',
-            label: HtmlText::fromHtml(html: 'File'),
-            storage: $storage,
-            allowedFileTypes: [UploadFileType::plainText()],
-            requiredError: HtmlText::fromHtml(html: 'Req'),
-            maxFileUploadCount: $maxFileUploadCount,
-        );
         $field->messages = FormMessages::german();
-        $field->validate(input: $this->request(['file_UID' => FileFieldMarkupTest::POINTER]));
+        $field->validate(input: $this->request(['file_UID' => $field->uniqueSessFileStorePointer]));
 
         return $field;
     }
@@ -444,8 +463,8 @@ final class FileFieldMarkupTest extends TestCase
             . '<span>&lt;b&gt;second&lt;/b&gt;.pdf</span> <button type="submit" name="file_removeAttachment" '
             . 'value="92711c2008e55b0066ef9f6fd5ff97c453af6d9f684fa612081597b204458156">löschen</button>'
             . '</li></ul><input type="file" name="file[]" id="file" accept=".txt">'
-            . '<input type="hidden" name="file_UID" value="ptr1"></div>',
-            $this->createFieldWithTwoFiles(maxFileUploadCount: 3)->render(),
+            . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>',
+            FileFieldMarkupTest::withTestPointer(field: $this->createFieldWithTwoFiles(maxFileUploadCount: 3)),
         );
     }
 
@@ -459,8 +478,8 @@ final class FileFieldMarkupTest extends TestCase
             . '<span>&lt;b&gt;second&lt;/b&gt;.pdf</span> <button type="submit" name="file_removeAttachment" '
             . 'value="92711c2008e55b0066ef9f6fd5ff97c453af6d9f684fa612081597b204458156">löschen</button>'
             . '</li></ul><input type="file" name="file[]" id="file" accept=".txt">'
-            . '<input type="hidden" name="file_UID" value="ptr1"></div>',
-            $this->createFieldWithTwoFiles(maxFileUploadCount: 2)->render(),
+            . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>',
+            FileFieldMarkupTest::withTestPointer(field: $this->createFieldWithTwoFiles(maxFileUploadCount: 2)),
         );
     }
 
@@ -479,8 +498,8 @@ final class FileFieldMarkupTest extends TestCase
             . '</li></ul>'
             . '<input type="file" name="file[]" id="file" accept=".txt" aria-invalid="true" '
             . 'aria-describedby="file-error">'
-            . '<input type="hidden" name="file_UID" value="ptr1"></div>',
-            $field->render(),
+            . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>',
+            FileFieldMarkupTest::withTestPointer(field: $field),
         );
     }
 

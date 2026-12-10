@@ -261,7 +261,38 @@ class Form extends FormCollection
             $this->addError(errorMessage: $this->globalErrorMessage);
         }
 
-        return !$this->spamDropped && !$this->hasErrors(withChildElements: true);
+        if ($this->spamDropped || $this->hasErrors(withChildElements: true)) {
+            return false;
+        }
+        if (!$this->useUpRenderTime()) {
+            $this->addError(errorMessage: HtmlText::fromText(text: $this->messages->spamRetry));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * An accepted submit uses up its signed render time (with a `FormRateLimit`): sending one rendering again is
+     * refused, and the form is rendered with a new one.
+     */
+    private function useUpRenderTime(): bool
+    {
+        $spamProtection = $this->spamProtection;
+        $rateLimit = $spamProtection?->rateLimit;
+        if ($spamProtection === null || $rateLimit === null || $this->renderTimeField === null) {
+            return true;
+        }
+        $isUnused = $rateLimit->useUpRenderTime(
+            formName: $this->name,
+            signedRenderTime: $this->renderTimeField->getPostedValue(),
+            validSeconds: $spamProtection->spamCheck->maxSeconds,
+        );
+        // Used up either way: a form rendered again (e.g. with an error of the project) gets a new render time
+        $this->renderTimeField->discardPostedValue();
+
+        return $isUnused;
     }
 
     /**
@@ -337,6 +368,8 @@ class Form extends FormCollection
         $blocklist = $this->spamProtection->blocklist;
         $errorMessage = $blocklist === null ? null : $this->checkBlocklist(blocklist: $blocklist);
         if ($this->spamDropped) {
+            $this->discardNewUploads();
+
             return;
         }
         $errorMessage ??= match ($this->spamProtection->spamCheck->check(
@@ -362,6 +395,21 @@ class Form extends FormCollection
         }
         if ($errorMessage !== null) {
             $this->addError(errorMessage: HtmlText::fromText(text: $errorMessage));
+        }
+        if ($errorMessage !== null) {
+            $this->discardNewUploads();
+        }
+    }
+
+    /**
+     * A submit rejected as spam or by the CAPTCHA keeps no new uploads: the next attempt uploads them again.
+     */
+    private function discardNewUploads(): void
+    {
+        foreach ($this->getAllFields() as $formField) {
+            if ($formField instanceof FileField) {
+                $formField->discardNewUploads();
+            }
         }
     }
 

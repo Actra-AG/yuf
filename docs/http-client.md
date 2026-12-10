@@ -17,12 +17,13 @@ A client keeps its connection for several requests to the same server; options n
 
 Webhooks, imports and link previews send requests to URLs that users entered. They must not reach internal hosts:
 
-1. Resolve the host once (A and AAAA) and check every address against private and reserved ranges (e.g.
-   `filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)`, plus the ranges
-   the flags do not cover, such as `100.64.0.0/10`). No address left: do not send.
+1. Resolve the host once (A and AAAA) and check every address against private and reserved ranges:
+   `new PublicHostResolver()->resolve(host: $host)` returns all addresses if every one is public
+   (`PublicIpAddress::isPublic()`: also carrier-grade NAT, documentation, multicast and IPv6 addresses that embed a
+   private IPv4 address), otherwise none. No address: do not send.
 2. Pin the request to the checked addresses: `$request->pinToIpAddresses(ipAddresses: $addresses)`. curl connects only
-   to them for the host and port of the URL (`CURLOPT_RESOLVE`) and still verifies the certificate against the host
-   name. Without the pin, curl resolves the host again, and a DNS name with a short TTL can answer an internal address
+   to them for the host and port of the URL (`CURLOPT_RESOLVE`, no proxy of the environment) and still verifies the
+   certificate against the host name; a connection to another address is aborted before the request is sent. Without the pin, curl resolves the host again, and a DNS name with a short TTL can answer an internal address
    the second time (DNS rebinding).
 3. Show users a generic error, not the message of cURL: it tells whether an internal port is open.
 

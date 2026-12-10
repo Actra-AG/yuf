@@ -69,9 +69,22 @@ final class SystemMailDomainResolverTest extends TestCase
         $this->assertSame('refused', $problem->message);
     }
 
-    public function testPrivateAddressIsNotContacted(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function provideNonPublicAddresses(): array
     {
-        $lookup = new StubMailServerLookup(ipv4Addresses: ['192.168.1.10']);
+        return [
+            'private' => ['192.168.1.10'],
+            'shared address space (carrier-grade NAT)' => ['100.64.0.1'],
+            'loopback' => ['127.0.0.1'],
+        ];
+    }
+
+    #[DataProvider('provideNonPublicAddresses')]
+    public function testNonPublicAddressIsNotContacted(string $ipAddress): void
+    {
+        $lookup = new StubMailServerLookup(ipv4Addresses: [$ipAddress]);
 
         $problem = new SystemMailDomainResolver(mailServerLookup: $lookup)->findProblem(domain: 'example.org');
 

@@ -11,30 +11,47 @@ namespace actra\yuf\tests\Unit\auth;
 
 use actra\yuf\auth\AuthResultEnum;
 use actra\yuf\auth\AuthSession;
-use actra\yuf\auth\SsoNonceCookie;
+use actra\yuf\auth\LoginRateLimit;
+use actra\yuf\auth\SsoLoginCookie;
+use actra\yuf\auth\SsoLoginState;
+use actra\yuf\clock\FixedClock;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\ResponseSender;
+use actra\yuf\exception\UnauthorizedException;
+use actra\yuf\security\RateLimit;
+use actra\yuf\security\RateLimiter;
+use actra\yuf\security\RateLimitFailModeEnum;
 use actra\yuf\session\ArraySessionStorage;
 use actra\yuf\session\NativeSessionStorage;
 use actra\yuf\session\Session;
+use actra\yuf\tests\Double\auth\FakeMicrosoftTokenClient;
 use actra\yuf\tests\Double\auth\RecordingSsoNonceCookieWriter;
 use actra\yuf\tests\Double\auth\TestAuthUser;
 use actra\yuf\tests\Double\auth\TestJwtIssuer;
 use actra\yuf\tests\Double\auth\TestMicrosoftAuthenticator;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
+use actra\yuf\tests\Double\core\RecordingLogger;
 use actra\yuf\tests\Double\session\NonStartingSessionHandler;
+use DateTimeImmutable;
 use Override;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The login with a Microsoft ID token (the signing key comes from the cache directory, no network). The token is
- * issued for the current time of the test process, so the default clock of the token applies.
+ * The Microsoft login with code flow and PKCE (the token endpoint is a fake, the signing key comes from the cache
+ * directory, no network). The token is issued for the current time of the test process, so the default clock of the
+ * token applies.
  */
 final class MicrosoftAuthenticatorTest extends TestCase
 {
     private const string TENANT_ID = '11111111-2222-3333-4444-555555555555';
     private const string CLIENT_ID = 'client-id';
+    private const string CLIENT_SECRET = 'client-secret-value';
+    private const string STATE = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
     private const string NONCE = 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789';
+    private const string CODE_VERIFIER = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ';
+    private const string LOGIN_COOKIE = MicrosoftAuthenticatorTest::STATE . '.' . MicrosoftAuthenticatorTest::NONCE
+        . '.' . MicrosoftAuthenticatorTest::CODE_VERIFIER;
+    private const string CODE = 'authorization-code-value';
     private const string OBJECT_ID = '99999999-8888-7777-6666-555555555555';
     private const string REDIRECT_URI = 'https://example.com/sso/callback';
 
@@ -42,6 +59,7 @@ final class MicrosoftAuthenticatorTest extends TestCase
     private TestJwtIssuer $issuer;
     private AuthSession $authSession;
     private RecordingSsoNonceCookieWriter $cookieWriter;
+    private FakeMicrosoftTokenClient $tokenClient;
 
     #[Override]
     protected function setUp(): void
@@ -58,6 +76,7 @@ final class MicrosoftAuthenticatorTest extends TestCase
         );
         $this->authSession = new AuthSession(session: new Session(storage: new ArraySessionStorage()));
         $this->cookieWriter = new RecordingSsoNonceCookieWriter();
+        $this->tokenClient = new FakeMicrosoftTokenClient();
     }
 
     #[Override]
@@ -81,20 +100,23 @@ final class MicrosoftAuthenticatorTest extends TestCase
     }
 
     /**
-     * @param ?string $nonceCookie The nonce cookie of the request, `null` for none
+     * @param ?string $loginCookie The login cookie of the request, `null` for none
      */
     private function createAuthenticator(
-        ?string $nonceCookie = MicrosoftAuthenticatorTest::NONCE,
+        ?string $loginCookie = MicrosoftAuthenticatorTest::LOGIN_COOKIE,
+        ?LoginRateLimit $loginRateLimit = null,
     ): TestMicrosoftAuthenticator {
+        $cookieName = SsoLoginCookie::getName(redirectUri: MicrosoftAuthenticatorTest::REDIRECT_URI);
+
         return new TestMicrosoftAuthenticator(
-            httpRequest: HttpRequestFactory::create(
-                cookies: $nonceCookie === null ? [] : [SsoNonceCookie::NAME => $nonceCookie],
-            ),
+            httpRequest: HttpRequestFactory::create(cookies: $loginCookie === null ? [] : [$cookieName => $loginCookie]),
             authSession: $this->authSession,
             logDirectory: $this->directory . 'log' . DIRECTORY_SEPARATOR,
             cacheDirectory: $this->directory . 'cache',
             authUser: TestAuthUser::create(accessRights: []),
             nonceCookieWriter: $this->cookieWriter,
+            tokenClient: $this->tokenClient,
+            loginRateLimit: $loginRateLimit,
         );
     }
 
@@ -118,13 +140,22 @@ final class MicrosoftAuthenticatorTest extends TestCase
         ]);
     }
 
-    private function login(TestMicrosoftAuthenticator $authenticator, string $idToken): bool
-    {
+    private function login(
+        TestMicrosoftAuthenticator $authenticator,
+        string $idToken,
+        string $state = MicrosoftAuthenticatorTest::STATE,
+        string $code = MicrosoftAuthenticatorTest::CODE,
+        string $tenantId = MicrosoftAuthenticatorTest::TENANT_ID,
+    ): bool {
+        $this->tokenClient->idToken = $idToken;
+
         return $authenticator->login(
-            tenantId: MicrosoftAuthenticatorTest::TENANT_ID,
+            tenantId: $tenantId,
             clientId: MicrosoftAuthenticatorTest::CLIENT_ID,
+            clientSecret: MicrosoftAuthenticatorTest::CLIENT_SECRET,
             redirectUri: MicrosoftAuthenticatorTest::REDIRECT_URI,
-            idToken: $idToken,
+            code: $code,
+            state: $state,
         );
     }
 
@@ -175,14 +206,99 @@ final class MicrosoftAuthenticatorTest extends TestCase
         $this->assertSame([AuthResultEnum::ERROR_UNKNOWN_USER_NAME], $authenticator->loggedResults);
     }
 
-    public function testNonceCookieIsDeletedOnSuccessOnTheCallbackPath(): void
+    public function testCallbacksAreLimitedPerClientBeforeMicrosoftIsAsked(): void
+    {
+        $loginRateLimit = new LoginRateLimit(
+            rateLimiter: new RateLimiter(
+                directory: $this->directory . 'cache',
+                secret: str_repeat(string: 's', times: 32),
+                clock: new FixedClock(now: new DateTimeImmutable()),
+                purgeProbabilityPercent: 0,
+            ),
+            failMode: RateLimitFailModeEnum::CLOSED,
+            logger: new RecordingLogger(),
+            clientLimits: [new RateLimit(maxHits: 1, windowSeconds: 900)],
+        );
+        $unknownAccount = $this->createIdToken(changes: ['oid' => '00000000-0000-0000-0000-000000000001']);
+        $this->login(authenticator: $this->createAuthenticator(loginRateLimit: $loginRateLimit), idToken: $unknownAccount);
+        $authenticator = $this->createAuthenticator(loginRateLimit: $loginRateLimit);
+
+        $this->assertFalse($this->login(authenticator: $authenticator, idToken: $this->createIdToken()));
+
+        $this->assertSame(AuthResultEnum::ERROR_RATE_LIMITED, $authenticator->authResult);
+        $this->assertCount(1, $this->tokenClient->requests);
+    }
+
+    public function testCodeIsRedeemedWithTheCodeVerifierOfTheCookie(): void
     {
         $this->login(authenticator: $this->createAuthenticator(), idToken: $this->createIdToken());
 
         $this->assertSame(
-            [['name' => SsoNonceCookie::NAME, 'path' => '/sso/callback']],
+            [
+                [
+                    'tenantId' => MicrosoftAuthenticatorTest::TENANT_ID,
+                    'clientId' => MicrosoftAuthenticatorTest::CLIENT_ID,
+                    'clientSecret' => MicrosoftAuthenticatorTest::CLIENT_SECRET,
+                    'code' => MicrosoftAuthenticatorTest::CODE,
+                    'redirectUri' => MicrosoftAuthenticatorTest::REDIRECT_URI,
+                    'codeVerifier' => MicrosoftAuthenticatorTest::CODE_VERIFIER,
+                ],
+            ],
+            $this->tokenClient->requests,
+        );
+    }
+
+    public function testLoginCookieOfTheCallbackIsDeletedOnSuccess(): void
+    {
+        $this->login(authenticator: $this->createAuthenticator(), idToken: $this->createIdToken());
+
+        $this->assertSame(
+            [SsoLoginCookie::getName(redirectUri: MicrosoftAuthenticatorTest::REDIRECT_URI)],
             $this->cookieWriter->deletedCookies,
         );
+    }
+
+    public function testAnotherStateFailsTheLoginWithoutRedeemingTheCode(): void
+    {
+        $authenticator = $this->createAuthenticator();
+
+        $loggedIn = $this->login(
+            authenticator: $authenticator,
+            idToken: $this->createIdToken(),
+            state: str_repeat(string: 'f', times: 64),
+        );
+
+        $this->assertFalse($loggedIn);
+        $this->assertSame(AuthResultEnum::FAILED_SSO_LOGIN, $authenticator->authResult);
+        $this->assertSame([], $this->tokenClient->requests);
+        $this->assertCount(1, $this->cookieWriter->deletedCookies);
+        $this->assertStringContainsString('Invalid state', $this->readLog());
+    }
+
+    public function testMissingCodeFailsTheLoginWithoutAskingMicrosoft(): void
+    {
+        $authenticator = $this->createAuthenticator();
+
+        $loggedIn = $this->login(authenticator: $authenticator, idToken: $this->createIdToken(), code: '');
+
+        $this->assertFalse($loggedIn);
+        $this->assertSame([], $this->tokenClient->requests);
+    }
+
+    public function testRejectedCodeFailsTheLoginAndIsLoggedWithoutCodeAndSecret(): void
+    {
+        $authenticator = $this->createAuthenticator();
+        $this->tokenClient->exception = new UnauthorizedException(message: 'Microsoft rejected the code: invalid_grant');
+
+        $loggedIn = $this->login(authenticator: $authenticator, idToken: $this->createIdToken());
+
+        $this->assertFalse($loggedIn);
+        $this->assertSame(AuthResultEnum::FAILED_SSO_LOGIN, $authenticator->authResult);
+        $log = $this->readLog();
+        $this->assertStringContainsString('Microsoft rejected the code: invalid_grant', $log);
+        $this->assertStringNotContainsString(MicrosoftAuthenticatorTest::CODE, $log);
+        $this->assertStringNotContainsString(MicrosoftAuthenticatorTest::CLIENT_SECRET, $log);
+        $this->assertStringNotContainsString(MicrosoftAuthenticatorTest::CODE_VERIFIER, $log);
     }
 
     public function testNonceCookieIsDeletedWhenTheTokenDoesNotVerify(): void
@@ -200,14 +316,14 @@ final class MicrosoftAuthenticatorTest extends TestCase
 
     public function testTokenWithoutNonceCookieFailsTheLogin(): void
     {
-        $authenticator = $this->createAuthenticator(nonceCookie: null);
+        $authenticator = $this->createAuthenticator(loginCookie: null);
 
         $loggedIn = $this->login(authenticator: $authenticator, idToken: $this->createIdToken());
 
         $this->assertFalse($loggedIn);
         $this->assertSame(AuthResultEnum::FAILED_SSO_LOGIN, $authenticator->authResult);
         $this->assertSame([], $authenticator->lookups);
-        $this->assertStringContainsString('Missing SSO nonce cookie', $this->readLog());
+        $this->assertStringContainsString('Missing SSO login cookie', $this->readLog());
     }
 
     /**
@@ -220,7 +336,7 @@ final class MicrosoftAuthenticatorTest extends TestCase
         $this->authSession = new AuthSession(
             session: new Session(storage: new NativeSessionStorage(sessionHandler: $sessionHandler)),
         );
-        $authenticator = $this->createAuthenticator(nonceCookie: null);
+        $authenticator = $this->createAuthenticator(loginCookie: null);
 
         $loggedIn = $this->login(authenticator: $authenticator, idToken: $this->createIdToken());
 
@@ -230,7 +346,7 @@ final class MicrosoftAuthenticatorTest extends TestCase
 
     public function testTokenWithAnEmptyNonceAndNoCookieFailsTheLogin(): void
     {
-        $authenticator = $this->createAuthenticator(nonceCookie: null);
+        $authenticator = $this->createAuthenticator(loginCookie: null);
 
         $idToken = $this->createIdToken(changes: ['nonce' => '']);
 
@@ -242,7 +358,7 @@ final class MicrosoftAuthenticatorTest extends TestCase
 
     public function testTokenWithAnEmptyNonceAndAnEmptyCookieFailsTheLogin(): void
     {
-        $authenticator = $this->createAuthenticator(nonceCookie: '');
+        $authenticator = $this->createAuthenticator(loginCookie: '');
 
         $idToken = $this->createIdToken(changes: ['nonce' => '']);
 
@@ -284,18 +400,14 @@ final class MicrosoftAuthenticatorTest extends TestCase
     {
         $authenticator = $this->createAuthenticator();
 
-        $loggedIn = $authenticator->login(
-            tenantId: '../etc',
-            clientId: MicrosoftAuthenticatorTest::CLIENT_ID,
-            redirectUri: MicrosoftAuthenticatorTest::REDIRECT_URI,
-            idToken: $this->createIdToken(),
-        );
+        $loggedIn = $this->login(authenticator: $authenticator, idToken: $this->createIdToken(), tenantId: '../etc');
 
         $this->assertFalse($loggedIn);
         $this->assertSame(AuthResultEnum::FAILED_SSO_LOGIN, $authenticator->authResult);
+        $this->assertSame([], $this->tokenClient->requests);
     }
 
-    public function testRedirectSendsTheNonceOnlyInTheCookieOfTheCallbackPathAndInTheRequest(): void
+    public function testRedirectSendsTheSecretsInTheCookieAndOnlyStateNonceAndChallengeToMicrosoft(): void
     {
         $authenticator = $this->createAuthenticator();
 
@@ -310,13 +422,28 @@ final class MicrosoftAuthenticatorTest extends TestCase
 
         $this->assertCount(1, $this->cookieWriter->setCookies);
         $cookie = $this->cookieWriter->setCookies[0];
-        $this->assertSame(SsoNonceCookie::NAME, $cookie['name']);
-        $this->assertSame('/sso/callback', $cookie['path']);
+        $this->assertSame(SsoLoginCookie::getName(redirectUri: MicrosoftAuthenticatorTest::REDIRECT_URI), $cookie['name']);
         $this->assertSame(600, $cookie['maxAge']);
-        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/D', $cookie['value']);
+        $loginState = SsoLoginState::fromCookieValue(value: $cookie['value']);
+        $this->assertNotNull($loginState);
         $location = $response->getHeader(key: 'Location');
         $this->assertNotNull($location);
-        $this->assertStringContainsString('nonce=' . $cookie['value'], $location);
+        parse_str(string: (string) parse_url(url: $location, component: PHP_URL_QUERY), result: $query);
+        $this->assertSame(
+            [
+                'client_id' => MicrosoftAuthenticatorTest::CLIENT_ID,
+                'response_type' => 'code',
+                'redirect_uri' => MicrosoftAuthenticatorTest::REDIRECT_URI,
+                'response_mode' => 'form_post',
+                'scope' => 'openid',
+                'state' => $loginState->state,
+                'nonce' => $loginState->nonce,
+                'code_challenge' => $loginState->getCodeChallenge(),
+                'code_challenge_method' => 'S256',
+            ],
+            $query,
+        );
+        $this->assertStringNotContainsString($loginState->codeVerifier, $location);
     }
 
     public function testRedirectCreatesANewNonceEveryTime(): void

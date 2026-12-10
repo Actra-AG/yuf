@@ -15,6 +15,7 @@ use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\core\ResponseSentException;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
 use DateTimeImmutable;
 use Generator;
@@ -274,6 +275,7 @@ final class CsvFileTest extends TestCase
             action: static fn(ResponseSender $sender) => $csvFile->pushDownloadAndExit(
                 httpRequest: HttpRequestFactory::create(),
                 clock: new FixedClock(now: new DateTimeImmutable()),
+                securityHeaderSettings: new SecurityHeaderSettings(),
                 responseSender: $sender,
             ),
         );
@@ -295,7 +297,7 @@ final class CsvFileTest extends TestCase
         $sender = new RecordingResponseSender();
 
         try {
-            $csvFile->pushDownloadAndExit(httpRequest: HttpRequestFactory::create(), clock: new FixedClock(now: new DateTimeImmutable()), responseSender: $sender);
+            $csvFile->pushDownloadAndExit(httpRequest: HttpRequestFactory::create(), clock: new FixedClock(now: new DateTimeImmutable()), securityHeaderSettings: new SecurityHeaderSettings(), responseSender: $sender);
         } catch (ResponseSentException) {
             // The double throws instead of ending the process
         }

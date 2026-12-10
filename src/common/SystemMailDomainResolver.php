@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace actra\yuf\common;
 
+use actra\yuf\api\PublicIpAddress;
 use Override;
 
 /**
@@ -55,12 +56,7 @@ final readonly class SystemMailDomainResolver implements MailDomainResolver
 
     private function checkSmtpPort(string $ipAddress): ?EmailAddressError
     {
-        $isPublicAddress = filter_var(
-            value: $ipAddress,
-            filter: FILTER_VALIDATE_IP,
-            options: FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
-        );
-        if ($isPublicAddress === false) {
+        if (!PublicIpAddress::isPublic(ipAddress: $ipAddress)) {
             return new EmailAddressError(
                 code: EmailAddressErrorEnum::NOT_RESOLVABLE,
                 message: 'The A-Record is no public address',

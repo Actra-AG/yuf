@@ -29,6 +29,7 @@ use actra\yuf\tests\Double\core\RecordingLogger;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -76,6 +77,7 @@ final class AuthenticatorRateLimitTest extends TestCase
         RateLimitFailModeEnum $failMode = RateLimitFailModeEnum::CLOSED,
         int $codeMaxHits = 30,
         ?Clock $clock = null,
+        int $codeAccountMaxHits = 100,
     ): LoginRateLimit {
         return new LoginRateLimit(
             rateLimiter: new RateLimiter(
@@ -89,6 +91,7 @@ final class AuthenticatorRateLimitTest extends TestCase
             clientLimits: [new RateLimit(maxHits: $clientMaxHits, windowSeconds: 900)],
             accountLimits: [new RateLimit(maxHits: $accountMaxHits, windowSeconds: 900)],
             codeLimits: [new RateLimit(maxHits: $codeMaxHits, windowSeconds: 3600)],
+            codeAccountLimits: [new RateLimit(maxHits: $codeAccountMaxHits, windowSeconds: 3600)],
         );
     }
 
@@ -136,6 +139,7 @@ final class AuthenticatorRateLimitTest extends TestCase
         );
         $this->assertEquals([new RateLimit(maxHits: 10, windowSeconds: 900)], $rateLimit->accountLimits);
         $this->assertEquals([new RateLimit(maxHits: 30, windowSeconds: 3600)], $rateLimit->codeLimits);
+        $this->assertEquals([new RateLimit(maxHits: 10, windowSeconds: 3600)], $rateLimit->codeAccountLimits);
     }
 
     public function testRequiresCodeLimits(): void
@@ -190,6 +194,37 @@ final class AuthenticatorRateLimitTest extends TestCase
         $unknown->passwordLogin(userName: 'ann', inputPassword: 'x');
 
         $this->assertSame(AuthResultEnum::ERROR_RATE_LIMITED, $unknown->authResult);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function accountNameVariantProvider(): iterable
+    {
+        yield 'case and spaces' => [' Ann@Example.com ', 'ann@example.com'];
+        yield 'accent' => ['josé', 'jose'];
+        yield 'decomposed accent' => ["jose\u{0301}", 'jose'];
+        yield 'sharp s' => ['Strauß', 'STRAUSS'];
+        yield 'full width' => ['ａｎｎ', 'ann'];
+        yield 'no-break space' => ["\u{00A0}ann\u{2003}", 'ann'];
+    }
+
+    #[DataProvider('accountNameVariantProvider')]
+    public function testVariantsOfAnAccountNameShareTheirBudget(string $userName, string $variant): void
+    {
+        $this->assertSame(
+            LoginRateLimit::normalizeAccountName(userName: $userName),
+            LoginRateLimit::normalizeAccountName(userName: $variant),
+        );
+    }
+
+    public function testInvalidUtf8AccountNameHasItsOwnKey(): void
+    {
+        $this->assertSame('invalid|616ee9', LoginRateLimit::normalizeAccountName(userName: "an\xE9"));
+        $this->assertNotSame(
+            LoginRateLimit::normalizeAccountName(userName: "an\xE9"),
+            LoginRateLimit::normalizeAccountName(userName: "an\xE8"),
+        );
     }
 
     public function testAccountNameIsCaseInsensitiveAndTrimmed(): void
@@ -278,32 +313,56 @@ final class AuthenticatorRateLimitTest extends TestCase
     {
         $rateLimit = $this->createRateLimit();
         for ($attempt = 1; $attempt <= 30; $attempt++) {
-            $this->assertTrue($rateLimit->consumeCode(ipAddress: '203.0.113.5')->isAllowed);
+            $this->assertTrue($rateLimit->consumeCode(userName: 'ann', ipAddress: '203.0.113.5')->isAllowed);
         }
 
-        $blocked = $rateLimit->consumeCode(ipAddress: '203.0.113.5');
+        $blocked = $rateLimit->consumeCode(userName: 'ann', ipAddress: '203.0.113.5');
 
         $this->assertFalse($blocked->isAllowed);
         $this->assertSame(3600, $blocked->retryAfterSeconds);
-        $this->assertTrue($rateLimit->consumeCode(ipAddress: '198.51.100.1')->isAllowed);
+        $this->assertTrue($rateLimit->consumeCode(userName: 'ann', ipAddress: '198.51.100.1')->isAllowed);
+    }
+
+    public function testCodeAttemptsAreLimitedPerAccountFromAnyClient(): void
+    {
+        $rateLimit = $this->createRateLimit(codeAccountMaxHits: 2);
+        $this->assertTrue($rateLimit->consumeCode(userName: 'Ann', ipAddress: '203.0.113.5')->isAllowed);
+        $this->assertTrue($rateLimit->consumeCode(userName: 'ann ', ipAddress: '198.51.100.1')->isAllowed);
+
+        $this->assertFalse($rateLimit->consumeCode(userName: 'ann', ipAddress: '192.0.2.7')->isAllowed);
+        $this->assertTrue($rateLimit->consumeCode(userName: 'bob', ipAddress: '192.0.2.7')->isAllowed);
+        // Without a pending account only the client is counted
+        $this->assertTrue($rateLimit->consumeCode(userName: '', ipAddress: '192.0.2.7')->isAllowed);
+    }
+
+    public function testRequiresCodeAccountLimits(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new LoginRateLimit(
+            rateLimiter: new RateLimiter(directory: $this->directory, secret: AuthenticatorRateLimitTest::SECRET, clock: new FixedClock(now: new DateTimeImmutable())),
+            failMode: RateLimitFailModeEnum::CLOSED,
+            logger: $this->logger,
+            codeAccountLimits: [],
+        );
     }
 
     public function testCodeWindowResets(): void
     {
         $clock = new AdjustableClock(now: new DateTimeImmutable(datetime: '@1800000000'));
         $rateLimit = $this->createRateLimit(codeMaxHits: 1, clock: $clock);
-        $rateLimit->consumeCode(ipAddress: '203.0.113.5');
-        $this->assertFalse($rateLimit->consumeCode(ipAddress: '203.0.113.5')->isAllowed);
+        $rateLimit->consumeCode(userName: 'ann', ipAddress: '203.0.113.5');
+        $this->assertFalse($rateLimit->consumeCode(userName: 'ann', ipAddress: '203.0.113.5')->isAllowed);
 
         $clock->advanceSeconds(seconds: 3600);
 
-        $this->assertTrue($rateLimit->consumeCode(ipAddress: '203.0.113.5')->isAllowed);
+        $this->assertTrue($rateLimit->consumeCode(userName: 'ann', ipAddress: '203.0.113.5')->isAllowed);
     }
 
     public function testCodeAttemptsDoNotUseUpTheLoginLimits(): void
     {
         $rateLimit = $this->createRateLimit(clientMaxHits: 1, accountMaxHits: 1, codeMaxHits: 1);
-        $rateLimit->consumeCode(ipAddress: '203.0.113.5');
+        $rateLimit->consumeCode(userName: 'ann', ipAddress: '203.0.113.5');
 
         $this->assertTrue($rateLimit->consume(userName: 'ann', ipAddress: '203.0.113.5')->isAllowed);
     }
@@ -314,7 +373,7 @@ final class AuthenticatorRateLimitTest extends TestCase
         $rateLimit->consume(userName: 'ann', ipAddress: '203.0.113.5');
         $this->assertFalse($rateLimit->consume(userName: 'ann', ipAddress: '203.0.113.5')->isAllowed);
 
-        $this->assertTrue($rateLimit->consumeCode(ipAddress: '203.0.113.5')->isAllowed);
+        $this->assertTrue($rateLimit->consumeCode(userName: 'ann', ipAddress: '203.0.113.5')->isAllowed);
     }
 
     public function testAllowedCodeAttemptIsNotLoggedAndAllowsTheLogin(): void

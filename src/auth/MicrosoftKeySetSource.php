@@ -37,7 +37,11 @@ final readonly class MicrosoftKeySetSource implements JsonWebKeySetSource
     {
         $context = stream_context_create(options: [
             'http' => ['timeout' => MicrosoftKeySetSource::TIMEOUT_IN_SECONDS, 'follow_location' => 0],
-            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+            ],
         ]);
         set_error_handler(callback: static fn(): bool => true);
         try {
@@ -55,7 +59,7 @@ final readonly class MicrosoftKeySetSource implements JsonWebKeySetSource
             restore_error_handler();
         }
         if ($json === false) {
-            throw new RuntimeException(message: 'The Microsoft signing keys could not be downloaded.');
+            throw new RuntimeException(message: 'The Microsoft signing keys could not be downloaded (needs allow_url_fopen).');
         }
 
         return $json;

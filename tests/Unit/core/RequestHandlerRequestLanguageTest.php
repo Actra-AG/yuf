@@ -48,6 +48,7 @@ final class RequestHandlerRequestLanguageTest extends TestCase
         return new Route(
             path: $path,
             viewDirectory: '/tmp/views/',
+            requiresLogin: false,
             defaultFileName: 'index.html',
             isDefaultForLanguage: $isDefaultForLanguage,
             usesRequestLanguage: true,
@@ -133,6 +134,7 @@ final class RequestHandlerRequestLanguageTest extends TestCase
         $route = new Route(
             path: '/',
             viewDirectory: '/tmp/views/',
+            requiresLogin: false,
             defaultFileName: 'index.html',
             language: $this->german,
         );
@@ -178,6 +180,7 @@ final class RequestHandlerRequestLanguageTest extends TestCase
         $germanRoute = new Route(
             path: '/de/',
             viewDirectory: '/tmp/views/',
+            requiresLogin: false,
             defaultFileName: 'index.html',
             isDefaultForLanguage: true,
             language: $this->german,

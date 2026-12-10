@@ -128,17 +128,18 @@ final class AttributeEscapingTest extends TestCase
     public function testNameOfTheRemoveButtonOfAFileFieldIsEncoded(): void
     {
         $storage = new InMemoryFileUploadStorage();
-        $storage->preload(
-            'ptr1',
-            new UploadedFile(name: 'first.txt', type: 'text/plain', size: 1, path: '/tmp/yuf-test/a'),
-        );
         $field = new FileField(
             name: 'f"g',
             label: $this->label(),
             storage: $storage,
             allowedFileTypes: [UploadFileType::plainText()],
         );
-        $field->validate(input: FormInput::fromArray(data: ['f"g_UID' => 'ptr1']));
+        // The pointer the field issued, with the stored file
+        $storage->preload(
+            $field->uniqueSessFileStorePointer,
+            new UploadedFile(name: 'first.txt', type: 'text/plain', size: 1, path: '/tmp/yuf-test/a'),
+        );
+        $field->validate(input: FormInput::fromArray(data: ['f"g_UID' => $field->uniqueSessFileStorePointer]));
 
         $html = $field->getHtmlTag()->render();
 

@@ -106,6 +106,28 @@ final class NavigationItemTest extends TestCase
         $this->assertSame('Users &amp; &lt;Groups&gt; &quot;x&quot;', $data->title);
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function encodedHrefProvider(): iterable
+    {
+        yield 'query with ampersand' => ['/a?b=1&c=2', '/a?b=1&amp;c=2'];
+        yield 'numeric entity of the colon' => ['javascript&#58;alert(1)', 'javascript&amp;#58;alert(1)'];
+        yield 'named entity of the colon' => ['javascript&colon;alert(1)', 'javascript&amp;colon;alert(1)'];
+        yield 'single quote' => ["/a'b", '/a&#039;b'];
+    }
+
+    #[DataProvider('encodedHrefProvider')]
+    public function testHrefIsEncoded(string $href, string $expected): void
+    {
+        $data = NavigationItemTest::item(navKey: 'a', href: $href)->render(
+            activeMainNavigationItem: 'a',
+            accessRightCollection: AccessRightCollection::createEmpty(),
+        )->toTemplateData();
+
+        $this->assertSame($expected, $data->href);
+    }
+
     public function testCustomToggleClasses(): void
     {
         $children = new NavigationItemCollection();

@@ -1,6 +1,7 @@
 # Sending mail
 
-Passwords, client secrets and tokens are never written to `$mailer->log` (`AUTH ... (hidden)`) or exception messages.
+Passwords, client secrets and tokens are never written to `$mailer->log` (`AUTH ... (hidden)`) or exception messages;
+the message itself is logged as one line with its size (it can contain login links and one-time codes).
 
 ## SMTP
 

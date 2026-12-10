@@ -32,6 +32,7 @@ use RuntimeException;
 final class AbstractSessionHandlerTest extends TestCase
 {
     private const string SESSION_NAME = 'yufTestSession';
+    private const string COOKIE_NAME = '__Host-' . AbstractSessionHandlerTest::SESSION_NAME;
     private const string COOKIE_SESSION_ID = '0123456789abcdef0123456789abcdef';
     private const string REQUESTED_SESSION_ID = 'fedcba9876543210fedcba9876543210';
 
@@ -44,14 +45,14 @@ final class AbstractSessionHandlerTest extends TestCase
     {
         $savePath = $this->createSessionSavePath();
         // session_start() reads the session ID from $_COOKIE itself, the request has the same cookie
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
             queryParameters: [
-                AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::REQUESTED_SESSION_ID,
+                AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::REQUESTED_SESSION_ID,
             ],
             postParameters: [
-                AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::REQUESTED_SESSION_ID,
+                AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::REQUESTED_SESSION_ID,
             ],
         );
 
@@ -73,7 +74,7 @@ final class AbstractSessionHandlerTest extends TestCase
 
         $this->assertSame(AbstractSessionHandlerTest::COOKIE_SESSION_ID, $sessionId);
         $this->assertSame(
-            [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
             $_COOKIE,
         );
     }
@@ -85,10 +86,10 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testNewSessionStartsWithTheDataOfTheSessionHandler(): void
     {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             headers: ['User-Agent' => 'Browser'],
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -113,6 +114,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 'yuf' => [
                     'handler' => [
                         'sessionCreated' => 1_790_000_000,
+                        'sessionStarted' => 1_790_000_000,
                         'trustedRemoteAddress' => '192.0.2.1',
                         'trustedUserAgent' => 'Browser',
                         'lastActivity' => 1_790_000_000,
@@ -136,6 +138,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 'yuf' => [
                     'handler' => [
                         'sessionCreated' => 1_790_000_000,
+                        'sessionStarted' => 1_790_000_000,
                         'trustedRemoteAddress' => '192.0.2.1',
                         'trustedUserAgent' => 'Browser',
                         'lastActivity' => 1_790_000_100,
@@ -145,10 +148,10 @@ final class AbstractSessionHandlerTest extends TestCase
                 ],
             ]),
         );
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             headers: ['User-Agent' => 'Browser'],
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -173,6 +176,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 'yuf' => [
                     'handler' => [
                         'sessionCreated' => 1_790_000_000,
+                        'sessionStarted' => 1_790_000_000,
                         'trustedRemoteAddress' => '192.0.2.1',
                         'trustedUserAgent' => 'Browser',
                         'lastActivity' => 1_790_000_200,
@@ -198,10 +202,10 @@ final class AbstractSessionHandlerTest extends TestCase
             data: 'sessionCreated|i:1790000000;trustedRemoteAddress|s:9:"192.0.2.1";trustedUserAgent|s:7:"Browser";'
             . 'lastActivity|i:1790000100;auth_userSession|a:2:{s:10:"isLoggedIn";b:1;s:13:"authSessionId";i:5;}',
         );
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             headers: ['User-Agent' => 'Browser'],
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -249,11 +253,11 @@ final class AbstractSessionHandlerTest extends TestCase
     ): void {
         $savePath = $this->createSessionSavePath();
         $this->writeExistingSession(savePath: $savePath, lastActivity: 1_790_000_100);
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             remoteAddress: $remoteAddress,
             headers: ['User-Agent' => $userAgent],
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -279,6 +283,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 'yuf' => [
                     'handler' => [
                         'sessionCreated' => $now,
+                        'sessionStarted' => $now,
                         'trustedRemoteAddress' => $remoteAddress,
                         'trustedUserAgent' => $userAgent,
                         'lastActivity' => $now,
@@ -297,10 +302,10 @@ final class AbstractSessionHandlerTest extends TestCase
     {
         $savePath = $this->createSessionSavePath();
         $this->writeExistingSession(savePath: $savePath, lastActivity: 1_790_001_900);
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             headers: ['User-Agent' => 'Browser'],
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -330,6 +335,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 'yuf' => [
                     'handler' => [
                         'sessionCreated' => 1_790_001_801,
+                        'sessionStarted' => 1_790_000_000,
                         'trustedRemoteAddress' => '192.0.2.1',
                         'trustedUserAgent' => 'Browser',
                         'lastActivity' => 1_790_001_801,
@@ -346,10 +352,10 @@ final class AbstractSessionHandlerTest extends TestCase
     {
         $savePath = $this->createSessionSavePath();
         $this->writeExistingSession(savePath: $savePath, lastActivity: 1_790_001_000);
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             headers: ['User-Agent' => 'Browser'],
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -380,9 +386,9 @@ final class AbstractSessionHandlerTest extends TestCase
     {
         $savePath = $this->createSessionSavePath();
         $unknownSessionId = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = $unknownSessionId;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = $unknownSessionId;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => $unknownSessionId],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => $unknownSessionId],
         );
 
         try {
@@ -408,9 +414,9 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testOnlyExistingSessionsAreValidIds(): void
     {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -456,9 +462,9 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testInvalidSessionIdOfTheCookieIsReplaced(string $invalidSessionId): void
     {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = $invalidSessionId;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = $invalidSessionId;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => $invalidSessionId],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => $invalidSessionId],
         );
 
         try {
@@ -498,9 +504,9 @@ final class AbstractSessionHandlerTest extends TestCase
         string $expectedSameSite,
     ): void {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -534,9 +540,9 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testRegenerateIdGivesANewIdAndDeletesTheOldSession(): void
     {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -567,9 +573,9 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testSameSiteCanBeChangedForTheRestOfTheRequest(): void
     {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -582,8 +588,11 @@ final class AbstractSessionHandlerTest extends TestCase
                 defaultSavePath: '/not/used',
                 clock: new FixedClock(now: new DateTimeImmutable()),
             );
+            ini_set('session.cookie_domain', 'example.com');
+            ini_set('session.cookie_path', '/app');
             $sessionHandler->ensureStarted();
             $strict = session_get_cookie_params();
+            $name = session_name();
             $sessionHandler->changeCookieSameSiteToLax();
             $lax = session_get_cookie_params();
             session_write_close();
@@ -592,26 +601,37 @@ final class AbstractSessionHandlerTest extends TestCase
         }
 
         $this->assertSame('Strict', $strict['samesite']);
+        // `__Host-`: host-only, path `/`, whatever php.ini says
+        $this->assertSame(AbstractSessionHandlerTest::COOKIE_NAME, $name);
+        $this->assertSame('', $strict['domain']);
+        $this->assertSame('/', $strict['path']);
+        $this->assertTrue($strict['secure']);
         $this->assertSame('Lax', $lax['samesite']);
         $this->assertTrue($lax['secure']);
     }
 
     /**
-     * A session of the same client without the time of the last activity or without the trusted client is not
-     * trusted: it is replaced (fail closed).
+     * A session of the same client without the time of the last activity, the start or the trusted client is not
+     * trusted: it is replaced (fail closed). So is an active session that started more than 12 hours ago.
      *
      * @return iterable<string, array{array<string, mixed>}>
      */
     public static function incompleteHandlerDataProvider(): iterable
     {
         yield 'no last activity' => [
-            ['sessionCreated' => 1_790_000_000, 'trustedRemoteAddress' => '192.0.2.1', 'trustedUserAgent' => 'Browser'],
+            ['sessionCreated' => 1_790_000_000, 'sessionStarted' => 1_790_000_000, 'trustedRemoteAddress' => '192.0.2.1', 'trustedUserAgent' => 'Browser'],
+        ];
+        yield 'no start time (session of yuf before v12)' => [
+            ['sessionCreated' => 1_790_000_000, 'trustedRemoteAddress' => '192.0.2.1', 'trustedUserAgent' => 'Browser', 'lastActivity' => 1_790_000_100],
+        ];
+        yield 'started more than 12 hours ago, but active' => [
+            ['sessionCreated' => 1_790_000_000, 'sessionStarted' => 1_789_956_999, 'trustedRemoteAddress' => '192.0.2.1', 'trustedUserAgent' => 'Browser', 'lastActivity' => 1_790_000_100],
         ];
         yield 'no trusted remote address' => [
-            ['sessionCreated' => 1_790_000_000, 'trustedUserAgent' => 'Browser', 'lastActivity' => 1_790_000_100],
+            ['sessionCreated' => 1_790_000_000, 'sessionStarted' => 1_790_000_000, 'trustedUserAgent' => 'Browser', 'lastActivity' => 1_790_000_100],
         ];
         yield 'no trusted user agent' => [
-            ['sessionCreated' => 1_790_000_000, 'trustedRemoteAddress' => '192.0.2.1', 'lastActivity' => 1_790_000_100],
+            ['sessionCreated' => 1_790_000_000, 'sessionStarted' => 1_790_000_000, 'trustedRemoteAddress' => '192.0.2.1', 'lastActivity' => 1_790_000_100],
         ];
     }
 
@@ -629,10 +649,10 @@ final class AbstractSessionHandlerTest extends TestCase
                 data: ['yuf' => ['handler' => $handlerData, 'auth' => ['isLoggedIn' => true, 'authSessionId' => 5]]],
             ),
         );
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
             headers: ['User-Agent' => 'Browser'],
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -658,6 +678,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 'yuf' => [
                     'handler' => [
                         'sessionCreated' => 1_790_000_200,
+                        'sessionStarted' => 1_790_000_200,
                         'trustedRemoteAddress' => '192.0.2.1',
                         'trustedUserAgent' => 'Browser',
                         'lastActivity' => 1_790_000_200,
@@ -732,9 +753,9 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testSessionStartsOnFirstUseOnly(): void
     {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -766,7 +787,7 @@ final class AbstractSessionHandlerTest extends TestCase
         $this->assertFalse($isStartedBefore);
         $this->assertNotSame('Lax', $sameSiteBefore);
         $this->assertNotSame('None', $sameSiteBefore);
-        $this->assertNotSame(AbstractSessionHandlerTest::SESSION_NAME, $nameBefore);
+        $this->assertNotSame(AbstractSessionHandlerTest::COOKIE_NAME, $nameBefore);
         $this->assertSame(PHP_SESSION_ACTIVE, $statusAfter);
         $this->assertTrue($sessionHandler->isStarted());
         $this->assertSame($idAfter, $sessionId);
@@ -829,9 +850,9 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testClosedSessionIsWrittenCanBeReadButNotChanged(): void
     {
         $savePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -929,6 +950,7 @@ final class AbstractSessionHandlerTest extends TestCase
                 'yuf' => [
                     'handler' => [
                         'sessionCreated' => 1_790_000_000,
+                        'sessionStarted' => 1_790_000_000,
                         'trustedRemoteAddress' => '192.0.2.1',
                         'trustedUserAgent' => 'Browser',
                         'lastActivity' => $lastActivity,
@@ -956,9 +978,9 @@ final class AbstractSessionHandlerTest extends TestCase
     public function testDefaultSavePathIsUsedWithoutSavePathInSettings(): void
     {
         $defaultSavePath = $this->createSessionSavePath();
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(
-            cookies: [AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
+            cookies: [AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID],
         );
 
         try {
@@ -1001,17 +1023,19 @@ final class AbstractSessionHandlerTest extends TestCase
     public static function isActiveProvider(): array
     {
         $name = AbstractSessionHandlerTest::SESSION_NAME;
+        $cookie = AbstractSessionHandlerTest::COOKIE_NAME;
         $id = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
 
         return [
             'no cookie' => [[], $name, false],
-            'valid cookie' => [[$name => $id], $name, true],
-            'valid cookie, default name' => [['PHPSESSID' => $id], '', true],
-            'invalid id' => [[$name => 'not valid!'], $name, false],
-            'empty id' => [[$name => ''], $name, false],
-            'too long id' => [[$name => str_repeat(string: 'a', times: 257)], $name, false],
+            'valid cookie' => [[$cookie => $id], $name, true],
+            'valid cookie, default name' => [['__Host-PHPSESSID' => $id], '', true],
+            'invalid id' => [[$cookie => 'not valid!'], $name, false],
+            'empty id' => [[$cookie => ''], $name, false],
+            'too long id' => [[$cookie => str_repeat(string: 'a', times: 257)], $name, false],
             'cookie of another name' => [['other' => $id], $name, false],
-            'default name expected, individual name sent' => [[$name => $id], '', false],
+            'default name expected, individual name sent' => [[$cookie => $id], '', false],
+            'cookie without the prefix (set by a subdomain or before v12)' => [[$name => $id], $name, false],
         ];
     }
 
@@ -1077,14 +1101,14 @@ final class AbstractSessionHandlerTest extends TestCase
         $sessionFile = $directory . DIRECTORY_SEPARATOR . '0' . DIRECTORY_SEPARATOR . 'sess_'
             . AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         file_put_contents(filename: $sessionFile, data: '');
-        $_COOKIE[AbstractSessionHandlerTest::SESSION_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
+        $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $junkDirectory = getcwd() . DIRECTORY_SEPARATOR . '1;';
 
         try {
             $sessionHandler = new FileSessionHandler(
                 httpRequest: HttpRequestFactory::create(
                     cookies: [
-                        AbstractSessionHandlerTest::SESSION_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID,
+                        AbstractSessionHandlerTest::COOKIE_NAME => AbstractSessionHandlerTest::COOKIE_SESSION_ID,
                     ],
                 ),
                 sessionSettings: new SessionSettings(

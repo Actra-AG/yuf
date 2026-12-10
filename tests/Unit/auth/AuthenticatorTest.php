@@ -204,7 +204,7 @@ final class AuthenticatorTest extends TestCase
         );
     }
 
-    public function testSuccessfulLoginKeepsTheWrongPasswordAttemptsAndGivesBackItsOwn(): void
+    public function testSuccessfulLoginResetsTheWrongPasswordAttempts(): void
     {
         $counter = new AttemptCounter(value: 2);
         $authUser = TestAuthUser::create(accessRights: [], wrongPasswordAttempts: 2, counter: $counter);
@@ -212,11 +212,29 @@ final class AuthenticatorTest extends TestCase
 
         $this->assertTrue($authenticator->passwordLogin(userName: 'user', inputPassword: 'test'));
 
-        $this->assertSame(2, $authUser->wrongPasswordAttempts);
-        $this->assertSame(2, $counter->value);
+        $this->assertSame(0, $authUser->wrongPasswordAttempts);
+        $this->assertSame(0, $counter->value);
         $this->assertSame(1, $authUser->registerCalls);
-        $this->assertSame(1, $authUser->releaseCalls);
+        $this->assertSame(1, $authUser->resetCalls);
         $this->assertSame(1, $authUser->confirmCalls);
+    }
+
+    public function testLockedOutUserCanLogInAfterTheLockOut(): void
+    {
+        $authUser = TestAuthUser::create(accessRights: [], wrongPasswordAttempts: 3);
+        $locked = $this->createAuthenticator(authUser: $authUser);
+        $this->assertFalse($locked->passwordLogin(userName: 'user', inputPassword: 'test'));
+        $this->assertSame(AuthResultEnum::ERROR_OUT_TRIED, $locked->authResult);
+
+        $later = new RecordingAuthenticator(
+            httpRequest: HttpRequestFactory::create(remoteAddress: '203.0.113.5'),
+            authSession: $this->authSession,
+            authUser: $authUser,
+            now: '2026-01-01 12:15:00',
+        );
+
+        $this->assertTrue($later->passwordLogin(userName: 'user', inputPassword: 'test'));
+        $this->assertSame(0, $authUser->wrongPasswordAttempts);
     }
 
     /**
@@ -823,7 +841,7 @@ final class AuthenticatorTest extends TestCase
 
         $this->assertTrue($this->authSession->isLoggedIn());
         $this->assertSame(AuthResultEnum::SUCCESSFUL_OTP_LOGIN, $authenticator->authResult);
-        $this->assertSame(2, $authUser->wrongPasswordAttempts);
+        $this->assertSame(0, $authUser->wrongPasswordAttempts);
         $this->assertSame(1, $authUser->confirmCalls);
         $this->assertSame(
             [

@@ -14,6 +14,7 @@ use actra\yuf\common\FileHandler;
 use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\ResponseSender;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -188,6 +189,7 @@ final class FileHandlerTest extends TestCase
                 action: static fn(ResponseSender $sender) => new FileHandler(path: $path)->output(
                     httpRequest: HttpRequestFactory::create(),
                     clock: new FixedClock(now: new DateTimeImmutable()),
+                    securityHeaderSettings: new SecurityHeaderSettings(),
                     responseSender: $sender,
                 ),
             );
@@ -207,6 +209,7 @@ final class FileHandlerTest extends TestCase
             action: static fn(ResponseSender $sender) => new FileHandler(path: $path)->output(
                 httpRequest: HttpRequestFactory::create(),
                 clock: new FixedClock(now: new DateTimeImmutable()),
+                securityHeaderSettings: new SecurityHeaderSettings(),
                 responseSender: $sender,
             ),
         );
@@ -238,11 +241,13 @@ final class FileHandlerTest extends TestCase
                 ? new FileHandler(path: $path)->output(
                     httpRequest: HttpRequestFactory::create(),
                     clock: new FixedClock(now: new DateTimeImmutable()),
+                    securityHeaderSettings: new SecurityHeaderSettings(),
                     responseSender: $sender,
                 )
                 : new FileHandler(path: $path)->output(
                     httpRequest: HttpRequestFactory::create(),
                     clock: new FixedClock(now: new DateTimeImmutable()),
+                    securityHeaderSettings: new SecurityHeaderSettings(),
                     forceDownload: $forceDownload,
                     responseSender: $sender,
                 ),

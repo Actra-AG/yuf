@@ -38,7 +38,7 @@ final class SpamCheckTest extends TestCase
 
     public function testSignedRenderTimeIsTheTimestampWithItsSignature(): void
     {
-        $this->assertMatchesRegularExpression('/^1800000000\.[0-9a-f]{64}$/', SpamCheckTest::signedRenderTime());
+        $this->assertMatchesRegularExpression('/^1800000000\.[0-9a-f]{16}\.[0-9a-f]{64}$/', SpamCheckTest::signedRenderTime());
     }
 
     /**

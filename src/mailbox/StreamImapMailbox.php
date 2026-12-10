@@ -23,6 +23,7 @@ final class StreamImapMailbox implements ImapMailbox
     private ?ImapConnection $connection = null;
     private ?ImapCapabilities $capabilities = null;
     private ?string $selectedFolder = null;
+    private int $maxMessageBytes = ImapSettings::MAX_MESSAGE_BYTES_LIMIT;
 
     public function __construct(
         private readonly ImapTransport $transport = new StreamImapTransport(),
@@ -40,7 +41,7 @@ final class StreamImapMailbox implements ImapMailbox
             timeoutSeconds: $settings->timeoutSeconds,
             implicitTls: $isImplicitTls,
         );
-        $connection = new ImapConnection(transport: $this->transport);
+        $connection = new ImapConnection(transport: $this->transport, maxLiteralBytes: $settings->maxMessageBytes);
         $connection->hide(value: $settings->password);
         try {
             $connection->readGreeting();
@@ -55,6 +56,7 @@ final class StreamImapMailbox implements ImapMailbox
             throw $imapException;
         }
         $this->connection = $connection;
+        $this->maxMessageBytes = $settings->maxMessageBytes;
     }
 
     #[Override]
@@ -89,6 +91,11 @@ final class StreamImapMailbox implements ImapMailbox
     public function fetchMessage(int $uid): ReceivedMail
     {
         StreamImapMailbox::checkUid(uid: $uid);
+        // The size first: a too large message must not block every later run (it can be moved unread)
+        $size = $this->fetchSize(uid: $uid);
+        if ($size > $this->maxMessageBytes) {
+            throw new ImapMessageTooLargeException(uid: $uid, size: $size, maxBytes: $this->maxMessageBytes);
+        }
         $response = $this->getSelectedConnection()->command(
             name: 'UID FETCH',
             arguments: [(string) $uid, '(UID BODY.PEEK[])'],
@@ -100,6 +107,28 @@ final class StreamImapMailbox implements ImapMailbox
             $rawMessage = $line->findLiteralAfter(pattern: 'BODY\[\]');
             if ($rawMessage !== null) {
                 return $this->mimeMessageParser->parse(rawMessage: $rawMessage);
+            }
+        }
+
+        throw new ImapException(
+            message: 'The folder "' . $this->selectedFolder . '" has no message with UID ' . $uid . '.',
+            serverResponse: $response->statusLine,
+        );
+    }
+
+    private function fetchSize(int $uid): int
+    {
+        $response = $this->getSelectedConnection()->command(
+            name: 'UID FETCH',
+            arguments: [(string) $uid, '(UID RFC822.SIZE)'],
+        );
+        foreach ($response->findUntagged(type: 'FETCH') as $line) {
+            $text = $line->getText();
+            if (
+                preg_match(pattern: '/\bUID ' . $uid . '\b/i', subject: $text) === 1
+                && preg_match(pattern: '/\bRFC822\.SIZE (\d{1,18})\b/i', subject: $text, matches: $matches) === 1
+            ) {
+                return (int) $matches[1];
             }
         }
 

@@ -17,6 +17,7 @@ use actra\yuf\html\HtmlDocument;
 use actra\yuf\html\HtmlDocumentSettings;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\security\CspNonce;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\session\AbstractSessionHandler;
 use actra\yuf\session\Session;
 use actra\yuf\template\TemplateEngine;
@@ -112,6 +113,7 @@ final class ContentHandler
      *                                                                            (`ViewContext::getNavigation()`)
      * @param ?Repositories $repositories The databases of the project (`ViewContext::getRepositories()`)
      * @param ?object $projectContext The services of the project (`ViewContext::getProjectContext()`)
+     * @param SecurityHeaderSettings $securityHeaderSettings The headers of the responses a view sends itself
      *
      * @throws LogicException if called twice
      */
@@ -130,6 +132,7 @@ final class ContentHandler
         ?Closure $navigationProvider = null,
         ?Repositories $repositories = null,
         ?object $projectContext = null,
+        SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
     ): void {
         if ($this->isProcessed) {
             throw new LogicException(message: 'The request is already processed.');
@@ -178,6 +181,7 @@ final class ContentHandler
                 navigationProvider: $navigationProvider,
                 repositories: $repositories,
                 projectContext: $projectContext,
+                securityHeaderSettings: $securityHeaderSettings,
             );
             $view = ($route->viewFactory ?? new ClassNameViewFactory())->createView(context: $context);
             if ($view === null) {

@@ -12,6 +12,7 @@ namespace actra\yuf\tests\Unit\form\component\collection;
 use actra\yuf\clock\FixedClock;
 use actra\yuf\form\component\collection\Form;
 use actra\yuf\form\component\field\EmailField;
+use actra\yuf\form\component\field\FileField;
 use actra\yuf\form\FormInput;
 use actra\yuf\form\FormMessages;
 use actra\yuf\form\spam\captcha\CaptchaFailModeEnum;
@@ -19,15 +20,19 @@ use actra\yuf\form\spam\captcha\CaptchaResult;
 use actra\yuf\form\spam\FormCaptcha;
 use actra\yuf\form\spam\SpamCheck;
 use actra\yuf\form\spam\SpamProtection;
+use actra\yuf\form\upload\UploadFileType;
 use actra\yuf\html\HtmlText;
 use actra\yuf\security\CspNonce;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
 use actra\yuf\tests\Double\core\RecordingLogger;
+use actra\yuf\tests\Double\form\FixedFileTypeDetector;
 use actra\yuf\tests\Double\form\FormContextFactory;
+use actra\yuf\tests\Double\form\InMemoryFileUploadStorage;
 use actra\yuf\tests\Double\form\RecordingCaptchaProvider;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -54,12 +59,14 @@ final class FormCaptchaTest extends TestCase
         FormMessages $messages = new FormMessages(),
         bool $withCaptcha = true,
         string $remoteAddress = '192.0.2.1',
+        bool $acceptUpload = false,
     ): Form {
         $form = new Form(
             context: FormContextFactory::create(
                 httpRequest: HttpRequestFactory::create(remoteAddress: $remoteAddress),
             ),
             name: 'contact',
+            acceptUpload: $acceptUpload,
             messages: $messages,
             csrfProtection: false,
         );
@@ -124,6 +131,42 @@ final class FormCaptchaTest extends TestCase
     {
         $this->assertTrue(FormCaptchaTest::send(form: $this->createForm(), post: FormCaptchaTest::validPost()));
         $this->assertSame([['response' => 'token-1', 'remoteIp' => '192.0.2.1']], $this->provider->verifications);
+    }
+
+    /**
+     * @return iterable<string, array{CaptchaResult, int}>
+     */
+    public static function uploadOfACaptchaResultProvider(): iterable
+    {
+        yield 'invalid: the new upload is deleted' => [CaptchaResult::invalid(reason: 'invalid-input-response'), 0];
+        yield 'valid: the new upload stays' => [CaptchaResult::valid(), 1];
+    }
+
+    #[DataProvider('uploadOfACaptchaResultProvider')]
+    public function testSubmitRejectedByTheCaptchaKeepsNoNewUpload(CaptchaResult $result, int $expectedFiles): void
+    {
+        $this->provider->result = $result;
+        $form = $this->createForm(acceptUpload: true);
+        $storage = new InMemoryFileUploadStorage();
+        $fileField = new FileField(
+            name: 'file',
+            label: HtmlText::fromText(text: 'File'),
+            storage: $storage,
+            allowedFileTypes: [UploadFileType::pdf()],
+            fileTypeDetector: new FixedFileTypeDetector(defaultType: 'application/pdf'),
+        );
+        $form->addField(formField: $fileField);
+
+        $form->validate(input: FormInput::fromArray(
+            data: FormCaptchaTest::validPost(),
+            files: ['file' => ['name' => 'a.pdf', 'type' => 'application/pdf', 'tmp_name' => '/tmp/x', 'error' => 0, 'size' => 5]],
+            query: [$form->sentIndicator => ''],
+        ));
+
+        $this->assertCount(1, $storage->getStoredUploads());
+        $this->assertCount($expectedFiles, $fileField->getFiles());
+        $this->assertCount($expectedFiles, $storage->getSavedFiles(pointer: $fileField->uniqueSessFileStorePointer));
+        $this->assertCount(1 - $expectedFiles, $storage->getDeletedFiles());
     }
 
     public function testUnknownIpAddressIsPassedAsNull(): void

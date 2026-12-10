@@ -67,7 +67,10 @@ final class SmtpMailer extends AbstractMailer
     /** @var string The last answer of the server (all lines of it) */
     public private(set) string $lastReply = '';
 
-    /** @var list<string> The lines of the last delivery: the answers and the commands, without credentials */
+    /**
+     * @var list<string> The lines of the last delivery: the answers and the commands, without credentials; the message
+     *     itself only as one line with its size (it can contain login links and one-time codes)
+     */
     public private(set) array $log = [];
 
     private readonly int $port;
@@ -398,7 +401,7 @@ final class SmtpMailer extends AbstractMailer
 
     /**
      * Sends the `DATA` command and the message (RFC 5321 section 4.1.1.4): header and body are separated by an empty
-     * line.
+     * line. The log gets the size of the message, not its lines.
      */
     private function sendData(string $data): void
     {
@@ -408,9 +411,14 @@ final class SmtpMailer extends AbstractMailer
             timeoutSeconds: SmtpMailer::DATA_START_TIMEOUT,
             description: 'DATA',
         );
+        $lineCount = 0;
+        $byteCount = 0;
         foreach (SmtpDataFormatter::toLines(data: $data) as $line) {
-            $this->writeLine(line: $line, logAs: null);
+            $this->transport->writeLine(line: $line);
+            $lineCount++;
+            $byteCount += strlen(string: $line) + 2;
         }
+        $this->log[] = '(message: ' . $lineCount . ' lines, ' . $byteCount . ' bytes)';
         $this->sendCommand(
             command: '.',
             expectedCode: 250,

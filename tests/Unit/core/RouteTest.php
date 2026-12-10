@@ -63,14 +63,14 @@ final class RouteTest extends TestCase
 
     public function testViewDirectoryIsExtendedByViewGroup(): void
     {
-        $route = new Route(path: '/', viewDirectory: '/app/view/', viewGroup: 'frontend');
+        $route = new Route(path: '/', viewDirectory: '/app/view/', requiresLogin: false, viewGroup: 'frontend');
 
         $this->assertSame('/app/view/frontend/', $route->viewDirectory);
     }
 
     public function testViewDirectoryWithoutViewGroupEndsWithSlash(): void
     {
-        $route = new Route(path: '/', viewDirectory: '/app/view/');
+        $route = new Route(path: '/', viewDirectory: '/app/view/', requiresLogin: false);
 
         $this->assertSame('/app/view//', $route->viewDirectory);
     }
@@ -78,7 +78,7 @@ final class RouteTest extends TestCase
     public function testLoadLocalizedTextLoadsTheGlobalAndTheFileTexts(): void
     {
         $english = new Language(code: 'en', locale: 'en_US.UTF-8');
-        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, viewGroup: 'frontend', language: $english);
+        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, requiresLogin: false, viewGroup: 'frontend', language: $english);
         $localeHandler = $this->createLocaleHandler(language: $english);
 
         $route->loadLocalizedText(fileTitle: 'detail', localeHandler: $localeHandler);
@@ -89,7 +89,7 @@ final class RouteTest extends TestCase
     public function testLoadLocalizedTextWithoutFileTitleLoadsOnlyTheGlobalTexts(): void
     {
         $english = new Language(code: 'en', locale: 'en_US.UTF-8');
-        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, viewGroup: 'frontend', language: $english);
+        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, requiresLogin: false, viewGroup: 'frontend', language: $english);
         $localeHandler = $this->createLocaleHandler(language: $english);
 
         $route->loadLocalizedText(fileTitle: '', localeHandler: $localeHandler);
@@ -104,7 +104,7 @@ final class RouteTest extends TestCase
             data: "<?php\n\$txt = ['outside' => 'O'];\n",
         );
         $english = new Language(code: 'en', locale: 'en_US.UTF-8');
-        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, viewGroup: 'frontend', language: $english);
+        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, requiresLogin: false, viewGroup: 'frontend', language: $english);
         $localeHandler = $this->createLocaleHandler(language: $english);
 
         $this->expectException(RuntimeException::class);
@@ -119,7 +119,7 @@ final class RouteTest extends TestCase
     public function testLoadLocalizedTextIgnoresAMissingFile(): void
     {
         $english = new Language(code: 'en', locale: 'en_US.UTF-8');
-        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, viewGroup: 'frontend', language: $english);
+        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, requiresLogin: false, viewGroup: 'frontend', language: $english);
         $localeHandler = $this->createLocaleHandler(language: $english);
 
         $route->loadLocalizedText(fileTitle: 'unknown', localeHandler: $localeHandler);
@@ -130,7 +130,7 @@ final class RouteTest extends TestCase
     public function testLoadLocalizedTextIgnoresALanguageWithoutDirectory(): void
     {
         $german = new Language(code: 'de', locale: 'de_CH.UTF-8');
-        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, viewGroup: 'frontend', language: $german);
+        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, requiresLogin: false, viewGroup: 'frontend', language: $german);
         $localeHandler = $this->createLocaleHandler(language: $german);
 
         $route->loadLocalizedText(fileTitle: 'detail', localeHandler: $localeHandler);
@@ -140,7 +140,7 @@ final class RouteTest extends TestCase
 
     public function testRouteWithoutLanguageHasNoTexts(): void
     {
-        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, viewGroup: 'frontend');
+        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, requiresLogin: false, viewGroup: 'frontend');
         $localeHandler = new LocaleHandler(language: null, availableLanguages: new LanguageCollection());
 
         $route->loadLocalizedText(fileTitle: 'detail', localeHandler: $localeHandler);
@@ -154,6 +154,7 @@ final class RouteTest extends TestCase
         $route = new Route(
             path: '/',
             viewDirectory: $this->viewDirectory,
+            requiresLogin: false,
             viewGroup: 'frontend',
             usesRequestLanguage: true,
         );
@@ -168,7 +169,7 @@ final class RouteTest extends TestCase
     {
         $german = new Language(code: 'de', locale: 'de_CH.UTF-8');
         $english = new Language(code: 'en', locale: 'en_US.UTF-8');
-        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, viewGroup: 'frontend', language: $german);
+        $route = new Route(path: '/', viewDirectory: $this->viewDirectory, requiresLogin: false, viewGroup: 'frontend', language: $german);
         $localeHandler = $this->createLocaleHandler(language: $english);
 
         $route->loadLocalizedText(fileTitle: 'detail', localeHandler: $localeHandler);
@@ -183,6 +184,7 @@ final class RouteTest extends TestCase
         new Route(
             path: '/',
             viewDirectory: $this->viewDirectory,
+            requiresLogin: false,
             language: new Language(code: 'de', locale: 'de_CH.UTF-8'),
             usesRequestLanguage: true,
         );
@@ -193,6 +195,7 @@ final class RouteTest extends TestCase
         $route = new Route(
             path: '/backend/',
             viewDirectory: '/app/view/',
+            requiresLogin: false,
             requiresStrictContext: true,
             unguardedFileTitles: ['loginShared'],
         );
@@ -205,7 +208,7 @@ final class RouteTest extends TestCase
 
     public function testRouteWithoutGuardDoesNotRequireTheStrictContext(): void
     {
-        $route = new Route(path: '/', viewDirectory: '/app/view/');
+        $route = new Route(path: '/', viewDirectory: '/app/view/', requiresLogin: false);
 
         $this->assertFalse($route->requiresStrictContextFor(fileTitle: 'index'));
     }
@@ -216,9 +219,9 @@ final class RouteTest extends TestCase
     public static function invalidUnguardedFileTitlesProvider(): array
     {
         return [
-            'route not guarded' => [false, ['loginShared'], 'is not guarded'],
-            'empty title' => [true, [''], 'empty unguarded file title'],
-            'duplicate titles' => [true, ['loginShared', 'loginShared'], 'duplicate unguarded file titles'],
+            'route not guarded' => [false, ['loginShared'], 'has unguardedFileTitles but not requiresStrictContext'],
+            'empty title' => [true, [''], 'empty title in unguardedFileTitles'],
+            'duplicate titles' => [true, ['loginShared', 'loginShared'], 'duplicate titles in unguardedFileTitles'],
         ];
     }
 
@@ -237,8 +240,33 @@ final class RouteTest extends TestCase
         new Route(
             path: '/backend/',
             viewDirectory: '/app/view/',
+            requiresLogin: false,
             requiresStrictContext: $requiresStrictContext,
             unguardedFileTitles: $fileTitles,
         );
+    }
+
+    public function testRouteWithLoginRequiresItForAllButThePublicPages(): void
+    {
+        $route = new Route(
+            path: '/backend/',
+            viewDirectory: '/app/view/',
+            requiresLogin: true,
+            publicFileTitles: ['passwordReset'],
+        );
+
+        $this->assertTrue($route->requiresLoginFor(fileTitle: 'index'));
+        $this->assertFalse($route->requiresLoginFor(fileTitle: 'passwordReset'));
+        $this->assertFalse(
+            new Route(path: '/', viewDirectory: '/app/view/', requiresLogin: false)->requiresLoginFor(fileTitle: 'index'),
+        );
+    }
+
+    public function testPublicFileTitlesNeedALoginRoute(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('has publicFileTitles but not requiresLogin');
+
+        new Route(path: '/', viewDirectory: '/app/view/', requiresLogin: false, publicFileTitles: ['index']);
     }
 }

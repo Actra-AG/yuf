@@ -11,6 +11,7 @@ namespace actra\yuf\tests\Unit\mailbox;
 
 use actra\yuf\mailbox\ImapEncryptionEnum;
 use actra\yuf\mailbox\ImapException;
+use actra\yuf\mailbox\ImapMessageTooLargeException;
 use actra\yuf\mailbox\ImapSettings;
 use actra\yuf\mailbox\StreamImapMailbox;
 use actra\yuf\tests\Double\mailbox\FakeImapTransport;
@@ -37,10 +38,12 @@ final class StreamImapMailboxTest extends TestCase
             "* FLAGS (\\Seen)\r\n* 2 EXISTS\r\n* OK [UIDVALIDITY 1] UIDs valid\r\n"
             . "A0004 OK [READ-WRITE] Select completed.\r\n",
             "* SEARCH 9 7\r\nA0005 OK Search completed.\r\n",
+            '* 1 FETCH (UID 7 RFC822.SIZE ' . strlen(string: StreamImapMailboxTest::MESSAGE) . ")\r\n"
+            . "A0006 OK Fetch completed.\r\n",
             '* 1 FETCH (UID 7 BODY[] {' . strlen(string: StreamImapMailboxTest::MESSAGE) . "}\r\n"
-            . StreamImapMailboxTest::MESSAGE . ")\r\nA0006 OK Fetch completed.\r\n",
-            "* OK [COPYUID 1 7 3] Moved UIDs.\r\n* 1 EXPUNGE\r\nA0007 OK Move completed.\r\n",
-            "* BYE Logging out\r\nA0008 OK Logout completed.\r\n",
+            . StreamImapMailboxTest::MESSAGE . ")\r\nA0007 OK Fetch completed.\r\n",
+            "* OK [COPYUID 1 7 3] Moved UIDs.\r\n* 1 EXPUNGE\r\nA0008 OK Move completed.\r\n",
+            "* BYE Logging out\r\nA0009 OK Logout completed.\r\n",
         ]);
         $mailbox = new StreamImapMailbox(transport: $transport);
 
@@ -64,9 +67,10 @@ final class StreamImapMailboxTest extends TestCase
                 'write A0003 CAPABILITY',
                 'write A0004 SELECT "INBOX"',
                 'write A0005 UID SEARCH UNDELETED',
-                'write A0006 UID FETCH 7 (UID BODY.PEEK[])',
-                'write A0007 UID MOVE 7 "INBOX.Processed"',
-                'write A0008 LOGOUT',
+                'write A0006 UID FETCH 7 (UID RFC822.SIZE)',
+                'write A0007 UID FETCH 7 (UID BODY.PEEK[])',
+                'write A0008 UID MOVE 7 "INBOX.Processed"',
+                'write A0009 LOGOUT',
                 'close',
             ],
             $transport->events,
@@ -256,9 +260,10 @@ final class StreamImapMailboxTest extends TestCase
     {
         $length = strlen(string: StreamImapMailboxTest::MESSAGE);
         [$mailbox] = StreamImapMailboxTest::selectedMailbox(answers: [
+            "* 3 FETCH (FLAGS (\\Seen))\r\n* 1 FETCH (RFC822.SIZE " . $length . " UID 7)\r\nA0005 OK done\r\n",
             "* 3 FETCH (FLAGS (\\Seen))\r\n"
             . '* 1 FETCH (BODY[] {' . $length . "}\r\n" . StreamImapMailboxTest::MESSAGE . " UID 7)\r\n"
-            . "A0005 OK done\r\n",
+            . "A0006 OK done\r\n",
         ]);
 
         $this->assertSame('Test', $mailbox->fetchMessage(uid: 7)->subject);
@@ -347,12 +352,36 @@ final class StreamImapMailboxTest extends TestCase
         new StreamImapMailbox(transport: new FakeImapTransport(answers: []))->selectFolder(name: 'INBOX');
     }
 
+    public function testMessageLargerThanTheMaximumIsNotFetched(): void
+    {
+        [$mailbox, $transport] = StreamImapMailboxTest::selectedMailbox(answers: [
+            "* 1 FETCH (UID 7 RFC822.SIZE 26214401)\r\nA0005 OK done\r\n",
+        ]);
+
+        try {
+            $mailbox->fetchMessage(uid: 7);
+            StreamImapMailboxTest::fail('fetchMessage() must fail.');
+        } catch (ImapMessageTooLargeException $exception) {
+            $this->assertSame(7, $exception->uid);
+            $this->assertSame(26_214_401, $exception->size);
+            $this->assertSame(26_214_400, $exception->maxBytes);
+        }
+        $this->assertSame(
+            'write A0005 UID FETCH 7 (UID RFC822.SIZE)',
+            array_slice(array: $transport->events, offset: -1)[0] ?? null,
+            'the message itself is not fetched',
+        );
+    }
+
     public function testLiteralLargerThanTheMaximumIsRefused(): void
     {
-        [$mailbox] = StreamImapMailboxTest::selectedMailbox(answers: ["* 1 FETCH (UID 7 BODY[] {99999999999}\r\n"]);
+        [$mailbox] = StreamImapMailboxTest::selectedMailbox(answers: [
+            "* 1 FETCH (UID 7 RFC822.SIZE 10)\r\nA0005 OK done\r\n",
+            "* 1 FETCH (UID 7 BODY[] {99999999999}\r\n",
+        ]);
 
         $this->expectException(ImapException::class);
-        $this->expectExceptionMessageIs('The IMAP server sent 99999999999 bytes, more than the maximum of 67108864.');
+        $this->expectExceptionMessageIs('The IMAP server sent 99999999999 bytes, more than the maximum of 26214400.');
 
         $mailbox->fetchMessage(uid: 7);
     }

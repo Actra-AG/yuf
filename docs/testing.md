@@ -36,7 +36,7 @@ Redirects, file downloads and JSON responses with `sendAndExit` end the script. 
 $httpResponse = RecordingResponseSender::capture(
     action: function (ResponseSender $responseSender): void {
         App::fromCore(core: new Core(settings: $settings, httpRequest: $httpRequest, responseSender: $responseSender))
-            ->withHtmlRoute(path: '/', viewGroup: 'frontend')
+            ->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
             ->prepare();
     },
 );

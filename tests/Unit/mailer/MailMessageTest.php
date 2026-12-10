@@ -614,6 +614,26 @@ final class MailMessageTest extends TestCase
         );
     }
 
+    public function testBackslashInTheFileNameCannotEscapeTheClosingQuote(): void
+    {
+        $mail = $this->textMail(body: 'Hello');
+        $mail->addAttachment(
+            mailerAttachment: new MailerFileAttachment(
+                path: __DIR__ . '/../../Fixture/mailer/hello.txt',
+                fileName: 'a b\\',
+                type: 'text/plain',
+            ),
+        );
+
+        $message = CapturingMailer::capture(mail: $mail);
+
+        $this->assertStringContainsString(
+            // The name is cut at the backslash like a path; the quoting would escape it too
+            'Content-Disposition: attachment; filename="a b"' . "\r\n",
+            $message->body,
+        );
+    }
+
     public function testInlineFileAttachmentIsBase64OfTheFile(): void
     {
         $mail = $this->htmlMail(htmlBody: '<p><img src="cid:pixel.png"></p>', alternativeBody: '');

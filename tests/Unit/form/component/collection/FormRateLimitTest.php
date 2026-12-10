@@ -18,6 +18,7 @@ use actra\yuf\form\FormInput;
 use actra\yuf\form\FormMessages;
 use actra\yuf\form\FormOptions;
 use actra\yuf\form\spam\FormRateLimit;
+use actra\yuf\form\spam\SpamCheck;
 use actra\yuf\form\spam\SpamProtection;
 use actra\yuf\form\upload\UploadFileType;
 use actra\yuf\html\HtmlText;
@@ -189,6 +190,52 @@ final class FormRateLimitTest extends TestCase
             $rateLimit->clientLimits,
         );
         $this->assertSame([], $rateLimit->globalLimits);
+    }
+
+    /**
+     * @return array{name: string, internal: string, timestamp: string}
+     */
+    private static function validPost(): array
+    {
+        return [
+            'name' => 'Ann',
+            'internal' => '',
+            'timestamp' => new SpamCheck(
+                clock: new FixedClock(now: new DateTimeImmutable(datetime: '@' . (FormRateLimitTest::NOW - 10))),
+                secret: FormRateLimitTest::SECRET,
+            )->signRenderTime(formName: 'contact', sessionBinding: 'expected-token'),
+        ];
+    }
+
+    public function testAcceptedSubmitUsesUpItsRenderTime(): void
+    {
+        $rateLimit = $this->createRateLimit(maxHits: 10);
+        $post = FormRateLimitTest::validPost();
+        $this->assertTrue($this->send(form: $this->createForm(rateLimit: $rateLimit), post: $post));
+        $form = $this->createForm(rateLimit: $rateLimit);
+
+        $this->assertFalse($this->send(form: $form, post: $post));
+
+        $this->assertSame(['Please try again.'], FormRateLimitTest::errors($form));
+        $this->assertStringNotContainsString($post['timestamp'], $form->render());
+        $this->assertTrue($this->send(form: $this->createForm(rateLimit: $rateLimit), post: FormRateLimitTest::validPost()));
+    }
+
+    public function testFormRenderedAgainAfterAnAcceptedSubmitHasANewRenderTime(): void
+    {
+        $post = FormRateLimitTest::validPost();
+        $form = $this->createForm(rateLimit: $this->createRateLimit(maxHits: 10));
+        $this->assertTrue($this->send(form: $form, post: $post));
+
+        $this->assertStringNotContainsString($post['timestamp'], $form->render());
+    }
+
+    public function testRenderTimeIsNotUsedUpWithoutRateLimit(): void
+    {
+        $post = FormRateLimitTest::validPost();
+        $this->assertTrue($this->send(form: $this->createForm(rateLimit: null), post: $post));
+
+        $this->assertTrue($this->send(form: $this->createForm(rateLimit: null), post: $post));
     }
 
     public function testCountsValidAndInvalidSubmitsAndBlocksAfterTheLimit(): void

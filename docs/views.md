@@ -31,6 +31,7 @@ current request is created; a file without a mapped view is rendered without vie
 new Route(
     path: '/',
     viewDirectory: $core->viewDirectory,
+    requiresLogin: false,
     viewGroup: 'frontend',
     viewFactory: new ViewMap()->add(
         fileTitle: 'index',
@@ -122,7 +123,9 @@ $core->prepareHttpResponse(
 
 ### Required access rights and the login page
 
-A view passes `requiredAccessRights` and the `AuthUser` (or `null`) to `BaseView::__construct()`; without a user or
+The route says whether its pages need a login (`requiresLogin:`, required, see [setup.md](setup.md)); Core checks it
+before the view. A view passes `requiredAccessRights` (an empty collection: no right needed) and the `AuthUser` (or
+`null`) to `BaseView::__construct()`; without a user or
 without one of the rights it throws an `UnauthorizedAccessRightException` (answered with the page `unauthorized.html`,
 status 401). `$isNotLoggedIn` of the exception tells "no user" from "user without the right".
 
@@ -153,11 +156,16 @@ $app->withLoginTarget(loginTarget: LoginTarget::remote(
     url: 'https://login.example.net/login.html',
     loginHandOver: $loginHandOver,
     handOverPath: '/login-ticket.html', // the page of this site that redeems the ticket
+    rateLimiter: $app->getRateLimiter(), // redirects per client IP address (each writes a file); null: none
 ));
 ```
 
 The redirect stores the requested page as login request and goes to
 `https://login.example.net/login.html?loginRequest=<ID>`. The login page itself is recognized by host and path.
+Every redirect writes a file to the hand-over directory: `rateLimiter:` allows 120 per client IP address in 10
+minutes (`redirectLimit:`, raise it for many users behind one address), more get the error page of the missing access
+right. Delete expired
+files with a cron job (`purgeExpired()`, [session-and-login.md](session-and-login.md#login-on-another-host)).
 `LoginTarget::remote()` throws unless the URL is `https://<host>/<path>` (no user info, port, white space, backslash
 or control characters, ASCII host) and the hand-over path is a local path without query. The login on the other host
 and the way back: [session-and-login.md](session-and-login.md#login-on-another-host).
@@ -180,6 +188,7 @@ $app->withLoginTarget(loginTarget: LoginTarget::shared(
         handOverPath: '/login-hand-over.html', // the page of this site that receives the steps
         loginHostUrl: 'https://login.example.net/login-hand-over.html',
     ),
+    rateLimiter: $app->getRateLimiter(),
 ));
 ```
 

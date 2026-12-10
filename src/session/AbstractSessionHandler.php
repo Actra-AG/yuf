@@ -48,6 +48,8 @@ use UnexpectedValueException;
 abstract class AbstractSessionHandler extends SessionHandler implements SessionUpdateTimestampHandlerInterface
 {
     private const string SESSION_CREATED_INDICATOR = 'sessionCreated';
+    /** The start of the session: unlike `sessionCreated`, a new ID does not change it */
+    private const string SESSION_STARTED_INDICATOR = 'sessionStarted';
     private const string TRUSTED_REMOTE_ADDRESS_INDICATOR = 'trustedRemoteAddress';
     private const string TRUSTED_USER_AGENT_INDICATOR = 'trustedUserAgent';
     private const string LAST_ACTIVITY_INDICATOR = 'lastActivity';
@@ -108,7 +110,7 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         $sessionSettings = $this->sessionSettings;
         $this->setDefaultConfigurationOptions(sessionSettings: $sessionSettings);
         $this->setDefaultSecuritySettings(sameSiteMode: $sessionSettings->sameSiteMode);
-        $this->setSessionName(individualName: $sessionSettings->individualName);
+        $this->setSessionName(cookieName: $sessionSettings->getCookieName());
         $this->executePreStartActions();
         // Named parameters are not supported for alternative prototypes: https://github.com/php/php-src/issues/17263
         session_set_save_handler($this, true);
@@ -151,17 +153,14 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
      * a valid ID (an existing session is resumed by the next access). Starts nothing, takes no lock and sends no
      * cookie, so code that only wants to know it (e.g. to remember the preferred language) does not create sessions
      * for visitors without one. Whether the ID belongs to an existing session is only known after the start; the
-     * name of the cookie is `SessionSettings::$individualName`, else the PHP default.
+     * name of the cookie is `SessionSettings::getCookieName()`.
      */
     public function isActive(): bool
     {
         if ($this->isStarted()) {
             return true;
         }
-        $individualName = $this->sessionSettings->individualName;
-        $sessionId = $this->httpRequest->getCookie(
-            name: $individualName !== '' ? $individualName : AbstractSessionHandler::readSessionName(),
-        );
+        $sessionId = $this->httpRequest->getCookie(name: $this->sessionSettings->getCookieName());
 
         return $sessionId !== null
             && preg_match(pattern: AbstractSessionHandler::VALID_SESSION_ID_PATTERN, subject: $sessionId) === 1;
@@ -234,6 +233,9 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         ini_set(option: 'session.cookie_secure', value: true);
         // Do not allow JS to access cookie vars (helps to reduce identity theft through XSS attacks)
         ini_set(option: 'session.cookie_httponly', value: true);
+        // Host-only cookie for the whole site, whatever php.ini says (required by the prefix `__Host-`)
+        ini_set(option: 'session.cookie_domain', value: '');
+        ini_set(option: 'session.cookie_path', value: '/');
         // Prevent session fixation; very recommended
         ini_set(option: 'session.use_strict_mode', value: true);
         // The session ID is never accepted from the URL or the request input, and never put into URLs
@@ -245,11 +247,9 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
         ini_set(option: 'session.cookie_samesite', value: $sameSiteMode->getSessionCookieSameSite());
     }
 
-    private function setSessionName(string $individualName): void
+    private function setSessionName(string $cookieName): void
     {
-        if ($individualName !== '') {
-            session_name(name: $individualName);
-        }
+        session_name(name: $cookieName);
 
         // Just generate a new session id if current from cookie contains illegal characters
         // Inspired from https://stackoverflow.com/q/32898857
@@ -364,6 +364,7 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
     private function initDefaultSessionData(): void
     {
         $this->setSessionCreated();
+        $this->writeHandlerValue(key: AbstractSessionHandler::SESSION_STARTED_INDICATOR, value: $this->currentTime);
         $this->setTrustedRemoteAddress();
         $this->setTrustedUserAgent();
         $this->issueStrictCompanion();
@@ -376,7 +377,7 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
 
     private function getStrictCompanionCookieName(): string
     {
-        return '__Host-' . AbstractSessionHandler::readSessionName() . '-strict';
+        return $this->sessionSettings->getCookieName() . '-strict';
     }
 
     public function getSameSiteMode(): SameSiteModeEnum
@@ -554,14 +555,18 @@ abstract class AbstractSessionHandler extends SessionHandler implements SessionU
     }
 
     /**
-     * A session without a (readable) time of the last activity counts as expired.
+     * Expired after `maxLifeTime` without activity or `maxAbsoluteLifeTime` after its start. A session without a
+     * (readable) time of the last activity or of the start counts as expired.
      */
     private function isSessionExpired(): bool
     {
         $lastActivity = $this->readHandlerValue(key: AbstractSessionHandler::LAST_ACTIVITY_INDICATOR);
+        $sessionStarted = $this->readHandlerValue(key: AbstractSessionHandler::SESSION_STARTED_INDICATOR);
 
         return !is_int(value: $lastActivity)
-            || $this->currentTime - $lastActivity > $this->sessionSettings->maxLifeTime;
+            || $this->currentTime - $lastActivity > $this->sessionSettings->maxLifeTime
+            || !is_int(value: $sessionStarted)
+            || $this->currentTime - $sessionStarted > $this->sessionSettings->maxAbsoluteLifeTime;
     }
 
     private function isSessionOlderThanRegenerationInterval(): bool

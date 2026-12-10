@@ -26,6 +26,8 @@ use Override;
  */
 final class SpamRenderTimeField extends InputField
 {
+    private bool $isPostedValueDiscarded = false;
+
     public function __construct(
         string $name,
         private readonly string $formName,
@@ -57,6 +59,14 @@ final class SpamRenderTimeField extends InputField
     }
 
     /**
+     * The posted render time was used up (a second submit of one rendering): the form is rendered with a new one.
+     */
+    public function discardPostedValue(): void
+    {
+        $this->isPostedValueDiscarded = true;
+    }
+
+    /**
      * The render time is never a value of the user, so it does not count for `Form::hasChanges()`.
      */
     #[Override]
@@ -70,7 +80,7 @@ final class SpamRenderTimeField extends InputField
     {
         $postedValue = $this->getPostedValue();
         $sessionBinding = $this->sessionSource?->getToken();
-        $signedRenderTime = $this->spamCheck->isValidRenderTime(
+        $signedRenderTime = !$this->isPostedValueDiscarded && $this->spamCheck->isValidRenderTime(
             formName: $this->formName,
             signedRenderTime: $postedValue,
             sessionBinding: $sessionBinding,

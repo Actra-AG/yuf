@@ -13,6 +13,7 @@ use actra\yuf\clock\Clock;
 use actra\yuf\common\FileHandler;
 use actra\yuf\common\UrlHelper;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\session\AbstractSessionHandler;
 use LogicException;
 use RuntimeException;
@@ -106,10 +107,6 @@ final class HttpResponse
             );
         }
         $this->setHeader(
-            key: 'Strict-Transport-Security',
-            val: 'max-age=' . HttpResponse::HSTS_MAX_AGE,
-        );
-        $this->setHeader(
             key: 'X-Content-Type-Options',
             val: 'nosniff',
         );
@@ -117,6 +114,45 @@ final class HttpResponse
             key: 'Referrer-Policy',
             val: 'strict-origin-when-cross-origin',
         );
+    }
+
+    /**
+     * HSTS only on responses that know the settings of the site, always the same value: the browser keeps the header
+     * it saw last, so a response with another value (e.g. without `includeSubDomains`) would change it.
+     */
+    private function setTransportSecurityHeader(SecurityHeaderSettings $securityHeaderSettings): void
+    {
+        $this->setHeader(
+            key: 'Strict-Transport-Security',
+            val: 'max-age=' . HttpResponse::HSTS_MAX_AGE
+            . ($securityHeaderSettings->hstsIncludeSubDomains ? '; includeSubDomains' : ''),
+        );
+    }
+
+    /**
+     * @param ?string $frameAncestors `frame-ancestors` of the CSP, `null` without CSP
+     */
+    private function setPageSecurityHeaders(SecurityHeaderSettings $securityHeaderSettings, ?string $frameAncestors): void
+    {
+        $this->setTransportSecurityHeader(securityHeaderSettings: $securityHeaderSettings);
+        if ($securityHeaderSettings->crossOriginOpenerPolicy !== null) {
+            $this->setHeader(
+                key: 'Cross-Origin-Opener-Policy',
+                val: $securityHeaderSettings->crossOriginOpenerPolicy->value,
+            );
+        }
+        if ($securityHeaderSettings->permissionsPolicy !== '') {
+            $this->setHeader(key: 'Permissions-Policy', val: $securityHeaderSettings->permissionsPolicy);
+        }
+        // For browsers without frame-ancestors; with other sources the policy decides alone
+        $xFrameOptions = match ($frameAncestors) {
+            null, '', "'none'" => 'DENY',
+            "'self'" => 'SAMEORIGIN',
+            default => null,
+        };
+        if ($xFrameOptions !== null) {
+            $this->setHeader(key: 'X-Frame-Options', val: $xFrameOptions);
+        }
     }
 
     public function setHeader(string $key, string $val): void
@@ -277,6 +313,9 @@ final class HttpResponse
      * @param ?string $languageCode Language of the content, sent as `Content-Language` (none for `null`)
      * @param ?string $eTag The version of a page without personal data: the browser may store it and revalidate it
      *                      (`private, no-cache`); `null` for `private, no-store`
+     * @param SecurityHeaderSettings $securityHeaderSettings COOP, Permissions-Policy and HSTS; `X-Frame-Options` is
+     *     `DENY` without policy or with `frame-ancestors` `'none'` or empty, `SAMEORIGIN` with `'self'`, otherwise left
+     *     to the policy
      *
      * @throws LogicException if a policy is given without the nonce of the request
      */
@@ -288,12 +327,17 @@ final class HttpResponse
         HttpRequest $httpRequest,
         ?string $languageCode = null,
         ?string $eTag = null,
+        SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
     ): HttpResponse {
         $httpResponse = HttpResponse::createGeneratedContentResponse(
             httpStatusCode: $httpStatusCode,
             contentType: ContentType::createHtml(languageCode: $languageCode),
             contentString: $htmlContent,
             eTag: $eTag,
+        );
+        $httpResponse->setPageSecurityHeaders(
+            securityHeaderSettings: $securityHeaderSettings,
+            frameAncestors: $cspPolicySettings?->frameAncestors,
         );
         if ($cspPolicySettings === null) {
             return $httpResponse;
@@ -310,6 +354,8 @@ final class HttpResponse
     }
 
     /**
+     * @param ?SecurityHeaderSettings $securityHeaderSettings The settings of the site for HSTS; `null` sends no HSTS
+     *                                                       (the pages of the site set it)
      * @param ?string $eTag See `createHtmlResponse()`
      *
      * @throws LogicException for an HTML content type (use `createHtmlResponse()`)
@@ -319,18 +365,23 @@ final class HttpResponse
         string $contentString,
         ContentType $contentType,
         HttpRequest $httpRequest,
+        ?SecurityHeaderSettings $securityHeaderSettings,
         ?string $eTag = null,
     ): HttpResponse {
         if ($contentType->isHtml()) {
             throw new LogicException(message: 'Use HttpResponse::createHtmlResponse() instead');
         }
-
-        return HttpResponse::createGeneratedContentResponse(
+        $httpResponse = HttpResponse::createGeneratedContentResponse(
             httpStatusCode: $httpStatusCode,
             contentType: $contentType,
             contentString: $contentString,
             eTag: $eTag,
         );
+        if ($securityHeaderSettings !== null) {
+            $httpResponse->setTransportSecurityHeader(securityHeaderSettings: $securityHeaderSettings);
+        }
+
+        return $httpResponse;
     }
 
     /**
@@ -339,6 +390,9 @@ final class HttpResponse
      * @param ?bool $forceDownload `true`: always a download; `null`: by content type; `false`: shown. HTML, XHTML, XML,
      *                             SVG and JavaScript files (by extension and content type) are always a download
      * @param int $maxAge Seconds the browser may use the file without asking again (`max-age`); 0: it asks every time
+     * @param ?SecurityHeaderSettings $securityHeaderSettings The settings of the site for HSTS (in a view:
+     *                                                       `$this->context->securityHeaderSettings`); `null` sends
+     *                                                       no HSTS
      * @param bool $isPublic Shared caches (proxies, CDN) may store the file too; only for files without personal data
      * @param bool $isImmutable The file never changes under this URL (a version in the URL, e.g. `?v=20260922`)
      *
@@ -351,6 +405,7 @@ final class HttpResponse
         int $maxAge,
         HttpRequest $httpRequest,
         Clock $clock,
+        ?SecurityHeaderSettings $securityHeaderSettings,
         bool $isPublic = false,
         bool $isImmutable = false,
     ): HttpResponse {
@@ -403,6 +458,9 @@ final class HttpResponse
             );
         }
         $httpResponse->setContentTypeAndSecurityHeaders(contentType: $contentType);
+        if ($securityHeaderSettings !== null) {
+            $httpResponse->setTransportSecurityHeader(securityHeaderSettings: $securityHeaderSettings);
+        }
         // A file is data: nothing it contains may be loaded or run, even if a browser shows it
         $httpResponse->setHeader(key: 'Content-Security-Policy', val: HttpResponse::FILE_CONTENT_SECURITY_POLICY);
         $httpResponse->setHeader(key: 'Content-Length', val: (string) $fileSize);

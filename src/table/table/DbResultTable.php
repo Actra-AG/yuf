@@ -16,6 +16,7 @@ use actra\yuf\core\NativeResponseSender;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\db\DbQuery;
 use actra\yuf\db\FrameworkDb;
+use actra\yuf\security\SecurityHeaderSettings;
 use actra\yuf\session\Session;
 use actra\yuf\session\SessionSectionEnum;
 use actra\yuf\table\column\AbstractTableColumn;
@@ -188,10 +189,13 @@ class DbResultTable extends SmartTable
      * of their identifier in the query.
      *
      * @param string $fileName Name of the download, chosen by the application (never user input)
+     * @param ?SecurityHeaderSettings $securityHeaderSettings HSTS of the site (in a view:
+     *                                                       `$this->context->securityHeaderSettings`); `null`: none
      */
     public function exportCsv(
         string $fileName,
         Clock $clock,
+        ?SecurityHeaderSettings $securityHeaderSettings,
         ResponseSender $responseSender = new NativeResponseSender(),
     ): never {
         $exportColumns = array_filter(
@@ -216,6 +220,7 @@ class DbResultTable extends SmartTable
         $csvFile->pushDownloadAndExit(
             httpRequest: $this->httpRequest,
             clock: $clock,
+            securityHeaderSettings: $securityHeaderSettings,
             responseSender: $responseSender,
             moreRows: $this->iterateExportRows(columns: array_values(array: $exportColumns)),
         );

@@ -17,11 +17,16 @@ use SensitiveParameter;
  */
 final readonly class ImapSettings
 {
+    /** Upper limit of `$maxMessageBytes`, so a message cannot exhaust the memory */
+    public const int MAX_MESSAGE_BYTES_LIMIT = 67_108_864;
+
     public int $port;
 
     /**
-     * @param int|null $port           `null` for the default port of the encryption (993 or 143)
-     * @param int      $timeoutSeconds for connecting and for every answer of the server
+     * @param int|null $port            `null` for the default port of the encryption (993 or 143)
+     * @param int      $timeoutSeconds  for connecting and for every answer of the server
+     * @param int      $maxMessageBytes larger messages are not fetched (`ImapMessageTooLargeException`), at most
+     *                                  `MAX_MESSAGE_BYTES_LIMIT` (64 MB)
      */
     public function __construct(
         public string $hostName,
@@ -31,6 +36,7 @@ final readonly class ImapSettings
         public ImapEncryptionEnum $encryption = ImapEncryptionEnum::IMPLICIT_TLS,
         ?int $port = null,
         public int $timeoutSeconds = 10,
+        public int $maxMessageBytes = 26_214_400,
     ) {
         if (trim(string: $hostName) === '' || preg_match(pattern: '/[\s\/]/', subject: $hostName) === 1) {
             throw new InvalidArgumentException(message: 'Invalid IMAP host name "' . $hostName . '".');
@@ -50,6 +56,12 @@ final readonly class ImapSettings
         if ($timeoutSeconds < 1) {
             throw new InvalidArgumentException(message: 'The IMAP timeout must be at least 1 second.');
         }
+        if ($maxMessageBytes < 1 || $maxMessageBytes > ImapSettings::MAX_MESSAGE_BYTES_LIMIT) {
+            throw new InvalidArgumentException(
+                message: 'The maximum message size must be between 1 and ' . ImapSettings::MAX_MESSAGE_BYTES_LIMIT
+                . ' bytes.',
+            );
+        }
     }
 
     /**
@@ -64,6 +76,7 @@ final readonly class ImapSettings
             'encryption' => $this->encryption->value,
             'port' => $this->port,
             'timeoutSeconds' => $this->timeoutSeconds,
+            'maxMessageBytes' => $this->maxMessageBytes,
         ];
     }
 }

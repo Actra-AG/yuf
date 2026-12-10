@@ -181,7 +181,8 @@ class ExceptionHandler
      * without a logged-in user, with the requested page as return target (`LoginTarget::createLoginUri()`); `null` for
      * everything else: a user without the right, a request that is no GET of an HTML page (a form post, an API call
      * would lose its data or get an HTML page as answer) and the login page itself (no redirect loop, same path and,
-     * for a remote login page, same host). Without a login target nothing changes.
+     * for a remote login page, same host), and a client that used up the redirects of a remote or shared login page.
+     * Without a login target nothing changes.
      */
     private function createLoginRedirect(Throwable $throwable): ?HttpResponse
     {
@@ -202,8 +203,10 @@ class ExceptionHandler
             return null;
         }
 
-        return HttpResponse::createRedirectResponse(
-            relativeOrAbsoluteUri: $loginTarget->createLoginUri(httpRequest: $httpRequest),
+        $loginUri = $loginTarget->createLoginUri(httpRequest: $httpRequest);
+
+        return $loginUri === null ? null : HttpResponse::createRedirectResponse(
+            relativeOrAbsoluteUri: $loginUri,
             httpRequest: $httpRequest,
         );
     }
@@ -348,6 +351,7 @@ class ExceptionHandler
             httpRequest: $context->httpRequest,
             cspPolicySettings: $context->cspPolicySettings,
             cspNonce: $context->cspNonce->value,
+            securityHeaderSettings: $context->securityHeaderSettings,
         )->create(
             format: $format,
             contentType: $this->getContentType(),

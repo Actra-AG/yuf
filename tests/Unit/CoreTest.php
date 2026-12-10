@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace actra\yuf\tests\Unit;
 
+use actra\yuf\auth\UnauthorizedAccessRightException;
 use actra\yuf\common\AcceptingMailDomainResolver;
 use actra\yuf\common\SystemMailDomainResolver;
 use actra\yuf\Core;
@@ -19,6 +20,7 @@ use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\Language;
 use actra\yuf\core\LanguageCollection;
 use actra\yuf\core\LocaleHandler;
+use actra\yuf\core\LoginTarget;
 use actra\yuf\core\ProtocolEnum;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\RequestMethodEnum;
@@ -110,6 +112,7 @@ final class CoreTest extends TestCase
         return new Route(
             path: $path,
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewClassPrefix: 'actra\yuf\tests\Double',
             viewGroup: 'frontend',
             defaultFileName: 'sample.html',
@@ -122,6 +125,7 @@ final class CoreTest extends TestCase
         return new Route(
             path: '/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewCallback: fn(): string => $content,
             defaultContentType: ContentType::createTxt(),
         );
@@ -235,6 +239,7 @@ final class CoreTest extends TestCase
         $route = new Route(
             path: '/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewClassPrefix: 'actra\\yuf\\tests\\Double',
             viewGroup: 'frontend',
             defaultFileName: 'sample.html',
@@ -266,6 +271,7 @@ final class CoreTest extends TestCase
         $route = new Route(
             path: '/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewClassPrefix: 'actra\\yuf\\tests\\Double',
             viewGroup: 'frontend',
             defaultFileName: 'sample.html',
@@ -357,6 +363,7 @@ final class CoreTest extends TestCase
         $route = new Route(
             path: '/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewCallback: function () use ($core, $sessionHandler, &$closesDuringView): string {
                 $core->session?->set(key: 'cart', value: 'full');
                 $closesDuringView = $sessionHandler->closes;
@@ -387,7 +394,7 @@ final class CoreTest extends TestCase
      */
     private function prepareGuardedRoute(
         bool $strictContext,
-        array $cookies = ['PHPSESSID' => '0123456789abcdef0123456789abcdef'],
+        array $cookies = ['__Host-PHPSESSID' => '0123456789abcdef0123456789abcdef'],
         RequestMethodEnum $method = RequestMethodEnum::GET,
         SameSiteModeEnum $sameSiteMode = SameSiteModeEnum::LAX_WITH_STRICT_COMPANION,
         bool $requiresStrictContext = true,
@@ -410,6 +417,7 @@ final class CoreTest extends TestCase
         $route = new Route(
             path: '/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewCallback: function () use (&$viewRan): string {
                 $viewRan = true;
 
@@ -436,6 +444,70 @@ final class CoreTest extends TestCase
         );
 
         return $viewRan;
+    }
+
+    /**
+     * A route with `requiresLogin` and a text view: returns whether the view ran; throws what the check throws.
+     *
+     * @param array<string, string> $cookies
+     */
+    private function prepareLoginRoute(
+        bool $isLoggedIn,
+        array $cookies = ['__Host-PHPSESSID' => '0123456789abcdef0123456789abcdef'],
+        string $uri = '/index.html',
+        ?LoginTarget $loginTarget = null,
+    ): bool {
+        $_SESSION = $isLoggedIn ? ['yuf' => ['auth' => ['isLoggedIn' => true, 'authSessionId' => 5]]] : [];
+        $httpRequest = HttpRequestFactory::create(uri: $uri, cookies: $cookies);
+        $core = $this->createCore(httpRequest: $httpRequest);
+        $viewRan = false;
+        $route = new Route(
+            path: '/',
+            viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: true,
+            viewCallback: function () use (&$viewRan): string {
+                $viewRan = true;
+
+                return 'Backend';
+            },
+            defaultContentType: ContentType::createTxt(),
+        );
+        $this->preparedCore = $core;
+        $core->prepareHttpResponse(
+            logger: new RecordingLogger(),
+            routeCollection: new RouteCollection(routes: [$route], loginTarget: $loginTarget),
+            individualSessionHandler: new NonStartingSessionHandler(httpRequest: $httpRequest),
+        );
+
+        return $viewRan;
+    }
+
+    public function testLoginRouteRunsTheViewForALoggedInUser(): void
+    {
+        $this->assertTrue($this->prepareLoginRoute(isLoggedIn: true));
+    }
+
+    public function testLoginRouteRefusesAVisitorWithoutLogin(): void
+    {
+        $this->expectException(UnauthorizedAccessRightException::class);
+
+        $this->prepareLoginRoute(isLoggedIn: false);
+    }
+
+    public function testLoginRouteRefusesAVisitorWithoutSessionCookie(): void
+    {
+        $this->expectException(UnauthorizedAccessRightException::class);
+
+        $this->prepareLoginRoute(isLoggedIn: true, cookies: []);
+    }
+
+    public function testLoginPageOfALoginRouteNeedsNoLogin(): void
+    {
+        $this->assertTrue($this->prepareLoginRoute(
+            isLoggedIn: false,
+            uri: '/login.html',
+            loginTarget: LoginTarget::local(path: '/login.html'),
+        ));
     }
 
     public function testGuardedRouteWithoutStrictContextDoesNotRunTheView(): void
@@ -634,6 +706,7 @@ final class CoreTest extends TestCase
                 new Route(
                     path: '/backend/',
                     viewDirectory: $this->workDirectory->viewDirectory,
+                    requiresLogin: false,
                     viewCallback: static fn(): string => 'Backend',
                     defaultContentType: ContentType::createTxt(),
                     requiresStrictContext: true,
@@ -657,6 +730,7 @@ final class CoreTest extends TestCase
         $route = new Route(
             path: '/en/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewCallback: function () use ($core, $view): string {
                 $view($core);
 
@@ -677,7 +751,7 @@ final class CoreTest extends TestCase
     public function testLanguageOfTheRouteDoesNotStartTheSessionOfAVisitorWithASessionCookie(): void
     {
         $sessionHandler = new NonStartingSessionHandler(
-            httpRequest: HttpRequestFactory::create(cookies: ['PHPSESSID' => 'abc123']),
+            httpRequest: HttpRequestFactory::create(cookies: ['__Host-PHPSESSID' => 'abc123']),
         );
         $this->assertTrue($sessionHandler->isActive());
 
@@ -712,6 +786,7 @@ final class CoreTest extends TestCase
         $route = new Route(
             path: '/',
             viewDirectory: $this->workDirectory->viewDirectory,
+            requiresLogin: false,
             viewCallback: function () use ($core): string {
                 $core->session?->getString(key: 'cart');
 

@@ -11,6 +11,7 @@ namespace actra\yuf\core;
 
 use actra\yuf\exception\NotFoundException;
 use actra\yuf\security\CspPolicySettings;
+use actra\yuf\security\SecurityHeaderSettings;
 
 /**
  * Creates the `HttpResponse` of the content of a processed request: an HTML response with the
@@ -31,6 +32,7 @@ final readonly class ContentResponseFactory
         private ?CspPolicySettings $cspPolicySettings,
         private ?Language $language = null,
         private bool $isPersonal = false,
+        private SecurityHeaderSettings $securityHeaderSettings = new SecurityHeaderSettings(),
     ) {}
 
     /**
@@ -54,12 +56,14 @@ final readonly class ContentResponseFactory
                 httpRequest: $this->httpRequest,
                 languageCode: $this->language?->code,
                 eTag: $eTag,
+                securityHeaderSettings: $this->securityHeaderSettings,
             )
             : HttpResponse::createResponseFromString(
                 httpStatusCode: $contentHandler->httpStatusCode,
                 contentString: $contentHandler->getContent(),
                 contentType: $contentType,
                 httpRequest: $this->httpRequest,
+                securityHeaderSettings: $this->securityHeaderSettings,
                 eTag: $eTag,
             );
         // Also for error status codes (429 with Retry-After); the names cannot collide with the headers of yuf
