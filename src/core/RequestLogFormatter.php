@@ -45,6 +45,8 @@ final readonly class RequestLogFormatter
         'cvv',
         'session',
         'sig',
+        'ticket',
+        'loginrequest',
     ];
 
     /**

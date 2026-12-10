@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace actra\yuf\tests\Unit\core;
 
+use actra\yuf\auth\LoginHandOver;
 use actra\yuf\core\RequestLogFormatter;
 use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\tests\Double\core\HttpRequestFactory;
@@ -40,6 +41,8 @@ final class RequestLogFormatterTest extends TestCase
         yield 'cvc' => ['cvc'];
         yield 'session' => ['PHPSESSID_session'];
         yield 'signature' => ['sig'];
+        yield 'login hand-over ticket' => [LoginHandOver::TICKET_PARAMETER];
+        yield 'login hand-over request' => [LoginHandOver::REQUEST_PARAMETER];
     }
 
     #[DataProvider('secretNameProvider')]

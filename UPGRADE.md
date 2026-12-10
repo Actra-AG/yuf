@@ -5,6 +5,11 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v7](docs/upgrade/v7.md), [v6](docs/upgrade/v6.md), [v5](docs/upgrade/v5.md), [v4](docs/upgrade/v4.md),
 [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md), [v0](docs/upgrade/v0.md).
 
+## v12.0.1 (2026-12-10)
+
+- Logs mask the login hand-over parameters (`loginTicket`, `loginRequest`): values of names that contain `ticket`
+  or `loginrequest` are logged as `***`.
+
 ## v12.0.0 (2026-12-10)
 
 Security release. Users log in again once after the update (new session cookie name and absolute session lifetime).
