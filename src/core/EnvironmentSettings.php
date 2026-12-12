@@ -32,7 +32,10 @@ final readonly class EnvironmentSettings
      * @param array<array-key, mixed> $values All keys of the environment file
      * @param bool $checkTemplateChanges Whether a changed template is compiled again; `false` in production saves the
      *     file checks of every render, then the template cache must be cleared on every deployment
-     * @param CspModeEnum $cspMode How the Content Security Policy of the pages applies (`'csp'`, optional)
+     * @param CspModeEnum $cspMode How the Content Security Policy of the pages applies (`'csp'`, optional); `OFF`
+     *     only with `debug`, so production never runs without the policy by mistake
+     *
+     * @throws UnexpectedValueException if `$cspMode` is `OFF` without `$debug`
      */
     public function __construct(
         public int $errorReporting,
@@ -44,7 +47,14 @@ final readonly class EnvironmentSettings
         private array $values = [],
         public bool $checkTemplateChanges = true,
         public CspModeEnum $cspMode = CspModeEnum::ENFORCE,
-    ) {}
+    ) {
+        // Without debug (stage, production) the policy is at least reported, never switched off
+        if ($cspMode === CspModeEnum::OFF && !$debug) {
+            throw new UnexpectedValueException(
+                message: 'The environment setting "csp" may only be "off" with "debug" => true.',
+            );
+        }
+    }
 
     /**
      * @param array<array-key, mixed> $values The array of the environment file
@@ -53,6 +63,11 @@ final readonly class EnvironmentSettings
      */
     public static function fromArray(array $values): EnvironmentSettings
     {
+        $debug = EnvironmentSettings::readBoolean(values: $values, key: 'debug');
+        $cspMode = array_key_exists(key: 'csp', array: $values)
+            ? EnvironmentSettings::readEnum(values: $values, key: 'csp', enumClass: CspModeEnum::class)
+            : CspModeEnum::ENFORCE;
+
         return new EnvironmentSettings(
             errorReporting: EnvironmentSettings::readOptionalInteger(
                 values: $values,
@@ -62,16 +77,14 @@ final readonly class EnvironmentSettings
             timeZone: EnvironmentSettings::readTimeZone(values: $values, key: 'defaultTimeZone'),
             allowedDomains: EnvironmentSettings::readHostPatterns(values: $values, key: 'allowedDomains'),
             logEmailRecipient: EnvironmentSettings::readString(values: $values, key: 'logEmailRecipient'),
-            debug: EnvironmentSettings::readBoolean(values: $values, key: 'debug'),
+            debug: $debug,
             robots: EnvironmentSettings::readString(values: $values, key: 'robots'),
             values: $values,
             // Fast by default: production (no debug) uses the compiled templates without checking the files
             checkTemplateChanges: array_key_exists(key: 'checkTemplateChanges', array: $values)
                 ? EnvironmentSettings::readBoolean(values: $values, key: 'checkTemplateChanges')
-                : EnvironmentSettings::readBoolean(values: $values, key: 'debug'),
-            cspMode: array_key_exists(key: 'csp', array: $values)
-                ? EnvironmentSettings::readEnum(values: $values, key: 'csp', enumClass: CspModeEnum::class)
-                : CspModeEnum::ENFORCE,
+                : $debug,
+            cspMode: $cspMode,
         );
     }
 

@@ -333,7 +333,7 @@ final class CoreTest extends TestCase
 
     public function testPrepareHttpResponseSendsNoCspInOffMode(): void
     {
-        $core = $this->createCore(cspMode: CspModeEnum::OFF);
+        $core = $this->createCore(debug: true, cspMode: CspModeEnum::OFF);
 
         $httpResponse = $core->prepareHttpResponse(
             logger: new RecordingLogger(),

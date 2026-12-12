@@ -155,8 +155,9 @@ key if a setting is missing, has the wrong type or is invalid:
 
 `csp` decides per environment how the policy of `withCsp()` applies: `enforce` sends `Content-Security-Policy`,
 `reportOnly` sends `Content-Security-Policy-Report-Only` (the browser shows violations in its console but blocks
-nothing, e.g. while developing), `off` sends no policy. Prefer `reportOnly` over `off`: violations then still show
-before stage. Without a policy (`withCsp(null)`) the key changes nothing.
+nothing, e.g. while developing or on stage), `off` sends no policy and is only allowed with `debug => true` (else
+`Core` stops with an `UnexpectedValueException`). Prefer `reportOnly` over `off`: violations then still show. Keep
+`enforce` on production. Without a policy (`withCsp(null)`) the key changes nothing.
 
 Own keys of a project (flat, e.g. `'mailer.hostname'`) are read from `$core->environmentSettings` with `getString()`,
 `getInt()`, `getBool()`, `getStringList()` and `getEnum(key:, enumClass:)` (a backed enum by its value, e.g.

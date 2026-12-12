@@ -14,6 +14,7 @@ return [
     'robots' => 'noindex,nofollow',
     // Optional, default: the value of debug. Without checks (production), clear app/cache/v[0-9]*/ on every deployment.
     'checkTemplateChanges' => true,
-    // Optional, default 'enforce'. 'reportOnly' while developing: the browser only reports CSP violations
-    'csp' => 'reportOnly',
+    // Optional, default 'enforce' (keep it on production). Locally or on stage 'reportOnly': the browser only
+    // reports CSP violations. 'off' only with 'debug' => true
+    'csp' => 'enforce',
 ];

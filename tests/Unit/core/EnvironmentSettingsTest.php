@@ -282,6 +282,30 @@ final class EnvironmentSettingsTest extends TestCase
         $this->assertSame(CspModeEnum::REPORT_ONLY, $settings->cspMode);
     }
 
+    public function testCspCanBeReportedOnlyWithoutDebug(): void
+    {
+        $settings = EnvironmentSettings::fromArray(
+            values: $this->createValues(['debug' => false, 'csp' => 'reportOnly']),
+        );
+
+        $this->assertSame(CspModeEnum::REPORT_ONLY, $settings->cspMode);
+    }
+
+    public function testCspCanBeOffWithDebug(): void
+    {
+        $settings = EnvironmentSettings::fromArray(values: $this->createValues(['debug' => true, 'csp' => 'off']));
+
+        $this->assertSame(CspModeEnum::OFF, $settings->cspMode);
+    }
+
+    public function testCspOffWithoutDebugThrows(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessageIs('The environment setting "csp" may only be "off" with "debug" => true.');
+
+        EnvironmentSettings::fromArray(values: $this->createValues(['debug' => false, 'csp' => 'off']));
+    }
+
     public function testUnknownCspModeThrows(): void
     {
         $this->expectException(UnexpectedValueException::class);
