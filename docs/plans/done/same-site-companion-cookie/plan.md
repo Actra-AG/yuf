@@ -46,8 +46,7 @@ same-origin) instead of the content. Projects that do not opt in keep `Strict`.
 
 ## Open points
 
-- Verify in Firefox and Safari (example app, `/backend/`), and the ID rotation on a link from another site.
-- After the release: the consuming projects raise the constraint and test.
+- None (see the last handover note).
 
 ## Handover notes
 
@@ -55,3 +54,8 @@ same-origin) instead of the content. Projects that do not opt in keep `Strict`.
   the example (`/backend/`, `continue.html`). Verified in Chrome. `composer check` green.
 - 30.11.2026: released as v9.0.0; v9.1.0 adds `unguardedFileTitles`. The skeleton is updated (template and hint only,
   no backend page). Open: the points above.
+- 12.12.2026: verified in Chrome, Firefox and Safari with the example app (`/backend/`, link from `localhost`, ID
+  regeneration interval shortened to 20 s for the test): the link shows the Continue page, the session ID rotates on
+  that request, and after one click the backend shows the note of the session under the new ID, so all three browsers
+  keep the new `Strict` companion set in the response to a navigation from another site. The consuming projects run
+  yuf v9.1.0 or newer. Plan done.

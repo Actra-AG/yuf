@@ -151,6 +151,12 @@ key if a setting is missing, has the wrong type or is invalid:
 | `debug`                 | `bool`         | Shows the debug page for errors; `false` in production |
 | `robots`                | `string`       | Content of the `robots` meta tag                     |
 | `checkTemplateChanges`  | `bool`         | Optional, default `debug`: compile changed templates |
+| `csp`                   | `string`       | Optional, default `enforce`: `reportOnly` or `off` (below) |
+
+`csp` decides per environment how the policy of `withCsp()` applies: `enforce` sends `Content-Security-Policy`,
+`reportOnly` sends `Content-Security-Policy-Report-Only` (the browser shows violations in its console but blocks
+nothing, e.g. while developing), `off` sends no policy. Prefer `reportOnly` over `off`: violations then still show
+before stage. Without a policy (`withCsp(null)`) the key changes nothing.
 
 Own keys of a project (flat, e.g. `'mailer.hostname'`) are read from `$core->environmentSettings` with `getString()`,
 `getInt()`, `getBool()`, `getStringList()` and `getEnum(key:, enumClass:)` (a backed enum by its value, e.g.

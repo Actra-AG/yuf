@@ -8,7 +8,9 @@
 !/.env.example.php
 !/.gitattributes
 !/.github/
+!/.github/check-advisories.sh
 !/.github/workflows/
+!/.github/workflows/advisories.yml
 !/.github/workflows/check.yml
 !/.github/workflows/release.yml
 !/.gitignore

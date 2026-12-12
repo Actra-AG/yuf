@@ -32,6 +32,9 @@ final readonly class CspPolicySettings
     /**
      * @param string $defaultSrc The fallback of every fetch directive without own value (e.g. `media-src`,
      *     `manifest-src`, `worker-src`): only the own origin, never `data:`
+     * @param bool $reportOnly Sends the policy as `Content-Security-Policy-Report-Only`: the browser only reports
+     *     violations (set by `Core` for `'csp' => 'reportOnly'` in the environment file). `frame-ancestors` is not
+     *     enforced either; `X-Frame-Options` still is for `'none'` and `'self'` (see `HttpResponse`)
      */
     public function __construct(
         private string $defaultSrc = "'self'",
@@ -46,7 +49,18 @@ final readonly class CspPolicySettings
         private string $formAction = "'self'",
         private string $frameSrc = "'none'",
         public string $frameAncestors = "'none'",
+        public bool $reportOnly = false,
     ) {}
+
+    public function withReportOnly(): CspPolicySettings
+    {
+        return clone($this, ['reportOnly' => true]);
+    }
+
+    public function getHttpHeaderName(): string
+    {
+        return $this->reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
+    }
 
     public function getHttpHeaderDataString(string $nonce, HttpRequest $httpRequest): string
     {

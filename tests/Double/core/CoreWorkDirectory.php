@@ -12,6 +12,7 @@ namespace actra\yuf\tests\Double\core;
 use actra\yuf\core\CoreSettings;
 use actra\yuf\core\EnvironmentSettings;
 use actra\yuf\core\HostPatterns;
+use actra\yuf\security\CspModeEnum;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -55,6 +56,7 @@ final class CoreWorkDirectory
         array $allowedDomains = ['example.com'],
         bool $debug = false,
         array $values = ['mailer.hostname' => 'mail.example.com'],
+        CspModeEnum $cspMode = CspModeEnum::ENFORCE,
     ): CoreSettings {
         return new CoreSettings(
             environmentSettings: new EnvironmentSettings(
@@ -65,6 +67,7 @@ final class CoreWorkDirectory
                 debug: $debug,
                 robots: 'noindex',
                 values: $values,
+                cspMode: $cspMode,
             ),
             copyrightYear: $copyrightYear,
             documentRoot: $this->baseDirectory . 'public' . DIRECTORY_SEPARATOR,

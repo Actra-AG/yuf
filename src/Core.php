@@ -50,6 +50,7 @@ use actra\yuf\form\FormContext;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\mailer\AbstractMailer;
 use actra\yuf\security\CrossSiteRequestRefusedException;
+use actra\yuf\security\CspModeEnum;
 use actra\yuf\security\CspNonce;
 use actra\yuf\security\CspPolicySettings;
 use actra\yuf\security\SecurityHeaderSettings;
@@ -377,7 +378,12 @@ final class Core
             return $this->httpResponse;
         }
         $logger ??= $this->createFileLogger();
-        $this->cspPolicySettings = $cspPolicySettings;
+        // The environment decides how the policy applies (e.g. only reported while developing)
+        $this->cspPolicySettings = match ($this->environmentSettings->cspMode) {
+            CspModeEnum::ENFORCE => $cspPolicySettings,
+            CspModeEnum::REPORT_ONLY => $cspPolicySettings?->withReportOnly(),
+            CspModeEnum::OFF => null,
+        };
         // Checked before the exception handler exists: it needs the tags for the error pages, too
         $this->templateTags = $templateTags;
         $this->createTemplateTags(

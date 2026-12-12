@@ -1,0 +1,27 @@
+# Weekly check of OSV.dev for advisories of PHPMailer and libphonenumber: src/mailer/ and src/phone/ contain adapted
+# copies of their code that `composer audit` and Dependabot do not see. Opens one issue per new advisory
+# (see .github/check-advisories.sh and the NOTICE files).
+name: Advisories
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions pinned to a commit, so a moved tag cannot change what runs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/check-advisories.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

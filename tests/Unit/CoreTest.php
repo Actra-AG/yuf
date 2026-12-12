@@ -33,6 +33,7 @@ use actra\yuf\exception\NotFoundException;
 use actra\yuf\html\HtmlReplacementCollection;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\security\CrossSiteRequestRefusedException;
+use actra\yuf\security\CspModeEnum;
 use actra\yuf\security\CspPolicySettings;
 use actra\yuf\session\SameSiteModeEnum;
 use actra\yuf\session\SessionPreferredLanguage;
@@ -95,12 +96,14 @@ final class CoreTest extends TestCase
         int $copyrightYear = 2020,
         bool $debug = false,
         array $allowedDomains = ['example.com'],
+        CspModeEnum $cspMode = CspModeEnum::ENFORCE,
     ): Core {
         return new Core(
             settings: $this->workDirectory->createSettings(
                 copyrightYear: $copyrightYear,
                 allowedDomains: $allowedDomains,
                 debug: $debug,
+                cspMode: $cspMode,
             ),
             httpRequest: $httpRequest ?? HttpRequestFactory::create(),
             responseSender: new RecordingResponseSender(),
@@ -306,6 +309,41 @@ final class CoreTest extends TestCase
         );
 
         $this->assertNull($httpResponse->getHeader(key: 'Content-Security-Policy'));
+    }
+
+    public function testPrepareHttpResponseReportsTheCspOnlyInReportOnlyMode(): void
+    {
+        $core = $this->createCore(cspMode: CspModeEnum::REPORT_ONLY);
+
+        $httpResponse = $core->prepareHttpResponse(
+            logger: new RecordingLogger(),
+            routeCollection: new RouteCollection(routes: [$this->createViewRoute()]),
+            individualSessionHandler: false,
+        );
+
+        $this->assertNull($httpResponse->getHeader(key: 'Content-Security-Policy'));
+        $this->assertStringContainsString(
+            "default-src 'self'",
+            (string) $httpResponse->getHeader(key: 'Content-Security-Policy-Report-Only'),
+        );
+        // frame-ancestors is not enforced in report-only mode, X-Frame-Options still is
+        $this->assertSame('DENY', $httpResponse->getHeader(key: 'X-Frame-Options'));
+        $this->assertTrue($core->cspPolicySettings?->reportOnly);
+    }
+
+    public function testPrepareHttpResponseSendsNoCspInOffMode(): void
+    {
+        $core = $this->createCore(cspMode: CspModeEnum::OFF);
+
+        $httpResponse = $core->prepareHttpResponse(
+            logger: new RecordingLogger(),
+            routeCollection: new RouteCollection(routes: [$this->createViewRoute()]),
+            individualSessionHandler: false,
+        );
+
+        $this->assertNull($httpResponse->getHeader(key: 'Content-Security-Policy'));
+        $this->assertNull($httpResponse->getHeader(key: 'Content-Security-Policy-Report-Only'));
+        $this->assertNull($core->cspPolicySettings);
     }
 
     public function testPrepareHttpResponseWithRouteCallback(): void

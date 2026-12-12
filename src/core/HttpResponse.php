@@ -346,7 +346,7 @@ final class HttpResponse
             throw new LogicException(message: 'A Content-Security-Policy needs the nonce of the request.');
         }
         $httpResponse->setHeader(
-            key: 'Content-Security-Policy',
+            key: $cspPolicySettings->getHttpHeaderName(),
             val: $cspPolicySettings->getHttpHeaderDataString(nonce: $nonce, httpRequest: $httpRequest),
         );
 

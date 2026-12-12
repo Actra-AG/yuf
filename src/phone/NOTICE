@@ -17,9 +17,12 @@ Changes by Actra AG (https://www.actra.ch), marked in every changed file:
   standard (strict types, enums, immutable objects).
 - Metadata (src/phone/data/) taken over from libphonenumber-for-php with a changed file header.
 
-Upstream version: taken over in February 2026; the exact release was not recorded. Security advisories of both
-projects are not reported for this copy (no Composer package): follow them by hand and record the release here when
-the code or the metadata is updated from upstream.
+Upstream version: taken over in February 2026; the exact release was not recorded. Record the release here when the
+code or the metadata is updated from upstream.
+Security advisories are not reported for this copy (no Composer package): the workflow
+.github/workflows/advisories.yml checks OSV.dev weekly and opens a GitHub issue for every advisory published or
+modified after the date below. After the review (and a fix, if the code is affected), set the date to the day of the
+review and close the issue.
 Advisories checked up to: 10.12.2026.
 
 The adapted files are licensed under the Apache License, Version 2.0, like the original. The rest of yuf is licensed

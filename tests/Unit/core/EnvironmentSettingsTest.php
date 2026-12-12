@@ -11,6 +11,7 @@ namespace actra\yuf\tests\Unit\core;
 
 use actra\yuf\core\EnvironmentSettings;
 use actra\yuf\mailer\SmtpEncryptionEnum;
+use actra\yuf\security\CspModeEnum;
 use actra\yuf\tests\Double\db\LevelEnum;
 use actra\yuf\tests\Double\db\StatusEnum;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -267,6 +268,28 @@ final class EnvironmentSettingsTest extends TestCase
         $this->expectException(UnexpectedValueException::class);
 
         EnvironmentSettings::fromArray(values: $this->createValues(['checkTemplateChanges' => 'no']));
+    }
+
+    public function testCspIsEnforcedByDefault(): void
+    {
+        $this->assertSame(CspModeEnum::ENFORCE, EnvironmentSettings::fromArray(values: $this->createValues())->cspMode);
+    }
+
+    public function testCspModeIsReadFromTheEnvironment(): void
+    {
+        $settings = EnvironmentSettings::fromArray(values: $this->createValues(['csp' => 'reportOnly']));
+
+        $this->assertSame(CspModeEnum::REPORT_ONLY, $settings->cspMode);
+    }
+
+    public function testUnknownCspModeThrows(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessageIs(
+            'The environment setting "csp" must be one of enforce, reportOnly, off, not "false".',
+        );
+
+        EnvironmentSettings::fromArray(values: $this->createValues(['csp' => 'false']));
     }
 
     public function testEnumsAreReadByTheirBackingValue(): void

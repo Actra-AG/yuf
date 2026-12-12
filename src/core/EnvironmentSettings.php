@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace actra\yuf\core;
 
+use actra\yuf\security\CspModeEnum;
 use BackedEnum;
 use DateTimeZone;
 use Exception;
@@ -31,6 +32,7 @@ final readonly class EnvironmentSettings
      * @param array<array-key, mixed> $values All keys of the environment file
      * @param bool $checkTemplateChanges Whether a changed template is compiled again; `false` in production saves the
      *     file checks of every render, then the template cache must be cleared on every deployment
+     * @param CspModeEnum $cspMode How the Content Security Policy of the pages applies (`'csp'`, optional)
      */
     public function __construct(
         public int $errorReporting,
@@ -41,6 +43,7 @@ final readonly class EnvironmentSettings
         public string $robots,
         private array $values = [],
         public bool $checkTemplateChanges = true,
+        public CspModeEnum $cspMode = CspModeEnum::ENFORCE,
     ) {}
 
     /**
@@ -66,6 +69,9 @@ final readonly class EnvironmentSettings
             checkTemplateChanges: array_key_exists(key: 'checkTemplateChanges', array: $values)
                 ? EnvironmentSettings::readBoolean(values: $values, key: 'checkTemplateChanges')
                 : EnvironmentSettings::readBoolean(values: $values, key: 'debug'),
+            cspMode: array_key_exists(key: 'csp', array: $values)
+                ? EnvironmentSettings::readEnum(values: $values, key: 'csp', enumClass: CspModeEnum::class)
+                : CspModeEnum::ENFORCE,
         );
     }
 
@@ -136,9 +142,24 @@ final readonly class EnvironmentSettings
      */
     public function getEnum(string $key, string $enumClass): BackedEnum
     {
+        return EnvironmentSettings::readEnum(values: $this->values, key: $key, enumClass: $enumClass);
+    }
+
+    /**
+     * @template T of BackedEnum
+     *
+     * @param array<array-key, mixed> $values
+     * @param class-string<T> $enumClass
+     *
+     * @return T
+     *
+     * @throws UnexpectedValueException if the key is missing, the value has the wrong type or is no value of the enum
+     */
+    private static function readEnum(array $values, string $key, string $enumClass): BackedEnum
+    {
         $value = new ReflectionEnum(objectOrClass: $enumClass)->getBackingType()?->getName() === 'int'
-            ? EnvironmentSettings::readInteger(values: $this->values, key: $key)
-            : EnvironmentSettings::readString(values: $this->values, key: $key);
+            ? EnvironmentSettings::readInteger(values: $values, key: $key)
+            : EnvironmentSettings::readString(values: $values, key: $key);
         $case = $enumClass::tryFrom(value: $value);
         if ($case === null) {
             throw new UnexpectedValueException(
