@@ -854,8 +854,9 @@ final class AppTest extends TestCase
         $limit = new RateLimit(maxHits: 1, windowSeconds: 60);
 
         $this->assertTrue($app->getRateLimiter()->consume('login:1', $limit)->isAllowed);
-        // A second limiter of the same App shares the counters
         $this->assertFalse($app->getRateLimiter()->consume('login:1', $limit)->isAllowed);
+        // One limiter for the App and its copies
+        $this->assertSame($app->getRateLimiter(), $app->withoutSession()->getRateLimiter());
         $this->assertDirectoryExists($app->core->cacheDirectory . 'rateLimit');
     }
 
@@ -874,7 +875,13 @@ final class AppTest extends TestCase
             ),
         );
 
-        $this->assertNotSame($app->getSmtpMailer(), $app->getSmtpMailer());
+        $mailer = $app->getSmtpMailer();
+
+        // One mailer for the App and its copies, so listeners (e.g. a log of sent emails) see every mail
+        $this->assertSame($mailer, $app->getSmtpMailer());
+        $this->assertSame($mailer, $app->withoutSession()->getSmtpMailer());
+        $this->assertSame($mailer, $app->getSmtpMailer(clock: $app->clock));
+        $this->assertNotSame($mailer, $app->getSmtpMailer(clock: new FixedClock(now: new DateTimeImmutable())));
     }
 
     public function testSmtpMailerRefusesAnUnknownEncryption(): void
@@ -951,6 +958,29 @@ final class AppTest extends TestCase
         );
 
         $this->assertInstanceOf(FileLogger::class, $app->getLogger());
+        // Created once: the project and Core log into the same tickets
+        $this->assertSame($app->getLogger(), $app->withoutSession()->getLogger());
+    }
+
+    public function testClockOfTheAppIsTheDefaultOfItsServices(): void
+    {
+        $clock = new FixedClock(now: new DateTimeImmutable(datetime: '2026-12-12 10:00:00'));
+        $app = App::fromCore(
+            core: new Core(
+                settings: $this->workDirectory->createSettings(
+                    values: ['rateLimit.secret' => str_repeat(string: 's', times: 32)],
+                ),
+                httpRequest: HttpRequestFactory::create(uri: '/'),
+            ),
+            clock: $clock,
+        );
+        $limit = new RateLimit(maxHits: 1, windowSeconds: 60);
+
+        $this->assertSame($clock, $app->clock);
+        $app->getRateLimiter()->consume('login:1', $limit);
+        // A clock 61 s after the App's clock sees the window as expired: the App's limiter counted with $clock
+        $later = new FixedClock(now: new DateTimeImmutable(datetime: '2026-12-12 10:01:01'));
+        $this->assertTrue($app->getRateLimiter(clock: $later)->consume('login:1', $limit)->isAllowed);
     }
 
     public function testWithMethodsReturnACopy(): void

@@ -11,6 +11,7 @@ namespace actra\yuf;
 
 use actra\yuf\clock\Clock;
 use actra\yuf\clock\SystemClock;
+use actra\yuf\core\AppServices;
 use actra\yuf\core\ContentType;
 use actra\yuf\core\HostPolicy;
 use actra\yuf\core\HtmlFileExtensionEnum;
@@ -68,6 +69,8 @@ final readonly class App
     private function __construct(
         public Core $core,
         private string $viewClassPrefix,
+        public Clock $clock,
+        private AppServices $services,
         private array $languages = [],
         private array $routes = [],
         private ?CspPolicySettings $cspPolicySettings = new CspPolicySettings(),
@@ -90,10 +93,15 @@ final readonly class App
      * Touches no globals: the factory for tests. Production code uses `fromEnvironment()`.
      *
      * @param string $viewClassPrefix The namespace of the view classes of all routes (`app\view\<viewGroup>\php\…`)
+     * @param Clock $clock The clock of the logger, the sessions, the mailer, the rate limiter and the repositories
+     *     (`$app->clock`, also for the project's own classes)
      */
-    public static function fromCore(Core $core, string $viewClassPrefix = Core::APP_CLASS_PREFIX): App
-    {
-        return new App(core: $core, viewClassPrefix: $viewClassPrefix);
+    public static function fromCore(
+        Core $core,
+        string $viewClassPrefix = Core::APP_CLASS_PREFIX,
+        Clock $clock = new SystemClock(),
+    ): App {
+        return new App(core: $core, viewClassPrefix: $viewClassPrefix, clock: $clock, services: new AppServices());
     }
 
     /**
@@ -102,6 +110,7 @@ final readonly class App
      *
      * @param string $viewClassPrefix The namespace of the view classes of all routes (`'site'` keeps the namespace of
      *     an old project during a migration)
+     * @param Clock $clock See `fromCore()`
      *
      * @throws LogicException if called twice
      * @throws UnexpectedValueException if the environment file is invalid or `DOCUMENT_ROOT` is not set
@@ -119,6 +128,7 @@ final readonly class App
         string $settingsDirectory = '{APP_DIRECTORY}settings/',
         string $snippetsDirectory = '{APP_DIRECTORY}snippets/',
         string $viewDirectory = '{APP_DIRECTORY}view/',
+        Clock $clock = new SystemClock(),
     ): App {
         return App::fromCore(
             core: Core::fromEnvironment(
@@ -134,6 +144,7 @@ final readonly class App
                 viewDirectory: $viewDirectory,
             ),
             viewClassPrefix: $viewClassPrefix,
+            clock: $clock,
         );
     }
 
@@ -525,11 +536,16 @@ final readonly class App
      * The default `FileSessionHandler` with own session settings, e.g. a longer lifetime:
      * `withFileSessions(sessionSettings: new SessionSettings(maxLifeTime: 43200))`. See
      * `Core::createFileSessionHandler()`.
+     *
+     * @param ?Clock $clock `null`: the clock of the App
      */
-    public function withFileSessions(SessionSettings $sessionSettings, Clock $clock = new SystemClock()): App
+    public function withFileSessions(SessionSettings $sessionSettings, ?Clock $clock = null): App
     {
         return $this->withSessionHandler(
-            sessionHandler: $this->core->createFileSessionHandler(sessionSettings: $sessionSettings, clock: $clock),
+            sessionHandler: $this->core->createFileSessionHandler(
+                sessionSettings: $sessionSettings,
+                clock: $clock ?? $this->clock,
+            ),
         );
     }
 
@@ -543,25 +559,32 @@ final readonly class App
      * The default `FileLogger` with a mailer for the new issues (e.g. `SmtpMailer`, see `docs/setup.md`) or a clock.
      * See `Core::createFileLogger()`.
      *
+     * @param ?Clock $clock `null`: the clock of the App
+     *
      * @throws InvalidArgumentException for a mailer without a valid sender address
      */
     public function withFileLogger(
         ?AbstractMailer $mailer = null,
         string $mailSenderAddress = '',
-        Clock $clock = new SystemClock(),
+        ?Clock $clock = null,
     ): App {
         return $this->withLogger(
-            logger: $this->core->createFileLogger(mailer: $mailer, mailSenderAddress: $mailSenderAddress, clock: $clock),
+            logger: $this->core->createFileLogger(
+                mailer: $mailer,
+                mailSenderAddress: $mailSenderAddress,
+                clock: $clock ?? $this->clock,
+            ),
         );
     }
 
     /**
      * The logger of `withLogger()` or `withFileLogger()`, for the project's own classes (e.g. a `LoginRateLimit`),
-     * so they log into the same tickets. Without one, a new default `FileLogger`.
+     * so they log into the same tickets. Without one, the default `FileLogger` with the clock of the App, created on
+     * the first call and the same for all copies of this App.
      */
     public function getLogger(): Logger
     {
-        return $this->logger ?? $this->core->createFileLogger();
+        return $this->logger ?? ($this->services->defaultLogger ??= $this->core->createFileLogger(clock: $this->clock));
     }
 
     /**
@@ -590,13 +613,25 @@ final readonly class App
 
     /**
      * An `SmtpMailer` with the keys `mailer.hostname`, `mailer.username`, `mailer.password`, `mailer.encryption`
-     * (`starttls`, `implicit_tls` or `none`, see `SmtpEncryptionEnum`) and `mailer.port` (int) of `.env.php`. Each call
-     * creates a new mailer: create it once and pass it on (backend, `withFileLogger()`, the project's own mails).
+     * (`starttls`, `implicit_tls` or `none`, see `SmtpEncryptionEnum`) and `mailer.port` (int) of `.env.php`. Created
+     * on the first call and the same for all copies of this App, so the project, `withFileLogger()` and libraries (e.g.
+     * `ActraBackend::fromApp()` with its log of sent emails) share one mailer.
+     *
+     * @param ?Clock $clock `null`: the clock of the App; another clock creates a new mailer that is not shared
      *
      * @throws UnexpectedValueException if a key is missing, has the wrong type or an unknown encryption
      * @throws InvalidArgumentException for `none` with a user name and a server on another host
      */
-    public function getSmtpMailer(Clock $clock = new SystemClock()): SmtpMailer
+    public function getSmtpMailer(?Clock $clock = null): SmtpMailer
+    {
+        if ($clock === null || $clock === $this->clock) {
+            return $this->services->smtpMailer ??= $this->createSmtpMailer(clock: $this->clock);
+        }
+
+        return $this->createSmtpMailer(clock: $clock);
+    }
+
+    private function createSmtpMailer(Clock $clock): SmtpMailer
     {
         $environment = $this->core->environmentSettings;
 
@@ -616,12 +651,25 @@ final readonly class App
      * The rate limiter of the project: files in `<cacheDirectory>rateLimit/` (not served; deployments must keep it),
      * keys signed with `rateLimit.secret` of `.env.php` (at least 32 bytes). For the
      * login of a backend (`LoginRateLimit`), public forms (`FormRateLimit`) and own limits (see
-     * `docs/rate-limiting.md`). One limiter serves all of them: their keys have different prefixes.
+     * `docs/rate-limiting.md`). One limiter serves all of them: their keys have different prefixes. Created on the first
+     * call and the same for all copies of this App.
+     *
+     * @param ?Clock $clock `null`: the clock of the App; another clock creates a new limiter that is not shared (it
+     *     still counts in the same files)
      *
      * @throws UnexpectedValueException if `rateLimit.secret` is missing or no string
      * @throws InvalidArgumentException if the secret is shorter than 32 bytes
      */
-    public function getRateLimiter(Clock $clock = new SystemClock()): RateLimiter
+    public function getRateLimiter(?Clock $clock = null): RateLimiter
+    {
+        if ($clock === null || $clock === $this->clock) {
+            return $this->services->rateLimiter ??= $this->createRateLimiter(clock: $this->clock);
+        }
+
+        return $this->createRateLimiter(clock: $clock);
+    }
+
+    private function createRateLimiter(Clock $clock): RateLimiter
     {
         return new RateLimiter(
             directory: $this->core->cacheDirectory . 'rateLimit',
@@ -688,7 +736,7 @@ final readonly class App
     public function withRepositories(string $class = Repositories::class): App
     {
         return clone($this, [
-            'repositories' => new $class(environmentSettings: $this->core->environmentSettings),
+            'repositories' => new $class(environmentSettings: $this->core->environmentSettings, clock: $this->clock),
         ]);
     }
 
@@ -711,7 +759,8 @@ final readonly class App
         }
 
         return $app->core->prepareHttpResponse(
-            logger: $app->logger,
+            // The logger the project got from getLogger(), so all entries go into the same tickets
+            logger: $app->getLogger(),
             routeCollection: new RouteCollection(routes: $app->routes, loginTarget: $app->loginTarget),
             individualExceptionHandler: $app->exceptionHandler,
             cspPolicySettings: $app->cspPolicySettings,

@@ -5,7 +5,7 @@ a public form or check an IP address may send, without database. Every `RateLimi
 `new RateLimit(maxHits: 5, windowSeconds: 60)` allows 5 hits per minute.
 
 ```php
-// With App: $app->getRateLimiter() creates exactly this one (`rateLimit.secret` in .env.php)
+// With App: $app->getRateLimiter() creates exactly this one once per App (`rateLimit.secret` in .env.php)
 $rateLimiter = new RateLimiter(
     directory: $core->cacheDirectory . 'rateLimit',
     secret: $core->environmentSettings->getString(key: 'rateLimit.secret'), // at least 32 bytes

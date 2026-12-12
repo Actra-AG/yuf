@@ -22,6 +22,7 @@ abstract class AbstractMailer
     private ?string $serverName = null;
     /** @var list<SentMailListener> */
     private array $sentMailListeners = [];
+    private bool $isNotifyingSentMailListeners = false;
 
     /**
      * @param string $serverAddress The IP address of this server (`HttpRequest::getServerAddress()`): its host name
@@ -77,16 +78,23 @@ abstract class AbstractMailer
     }
 
     /**
-     * Called by `AbstractMail::send()` after `sendMail()` returned without an exception.
+     * Called by `AbstractMail::send()` after `sendMail()` returned without an exception. A mail sent while the listeners
+     * run (e.g. the error mail of a logger whose listener failed) is sent, but not reported to them: otherwise a failing
+     * listener would mail and fail again without end.
      */
     public function notifySentMailListeners(AbstractMail $abstractMail): void
     {
-        if ($this->sentMailListeners === []) {
+        if ($this->sentMailListeners === [] || $this->isNotifyingSentMailListeners) {
             return;
         }
         $sentMail = SentMail::fromMail(abstractMail: $abstractMail, sentAt: $this->clock->now());
-        foreach ($this->sentMailListeners as $sentMailListener) {
-            $sentMailListener->onMailSent(sentMail: $sentMail);
+        $this->isNotifyingSentMailListeners = true;
+        try {
+            foreach ($this->sentMailListeners as $sentMailListener) {
+                $sentMailListener->onMailSent(sentMail: $sentMail);
+            }
+        } finally {
+            $this->isNotifyingSentMailListeners = false;
         }
     }
 

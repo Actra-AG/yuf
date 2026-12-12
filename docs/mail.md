@@ -24,7 +24,7 @@ authenticates with the method that the server announces in its `AUTH` line:
 - `authMethod:` (`SmtpAuthMethodEnum::LOGIN`, `PLAIN`, `XOAUTH2`) fixes the method; the delivery aborts with a
   `MailerException` if the server does not announce it.
 
-With `App`, `$app->getSmtpMailer()` creates it from `.env.php` (password login):
+With `App`, `$app->getSmtpMailer()` creates it from `.env.php` (password login), once per `App`:
 
 ```php
 'mailer.hostname' => 'smtp.example.com',
@@ -148,6 +148,12 @@ $mailer->addSentMailListener(sentMailListener: new SentMailLogger(…));
 - The mail is already sent then: an exception of a listener propagates out of `send()`, but the mail counts as sent
   and cannot be sent again. Handle expected errors (e.g. of the database) in the listener, so that callers do not
   send the mail a second time.
+- A mail sent while the listeners run (e.g. the error mail of a logger that uses the same mailer) is sent, but not
+  reported to the listeners: a failing listener cannot mail and fail again without end.
+- `$app->getSmtpMailer()` is one mailer per `App`, shared by the project and its libraries. A listener a library adds
+  (e.g. the log of sent emails of actra/backend) therefore sees every mail of the project: recipients and subjects of
+  contact forms, orders or newsletters end up in that log too. Name this in the privacy policy of the project, and
+  limit who may read the log. Attach a library's listener once: each `addSentMailListener()` call adds one more.
 
 ## Tests
 

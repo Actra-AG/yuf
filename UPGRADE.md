@@ -5,6 +5,18 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v7](docs/upgrade/v7.md), [v6](docs/upgrade/v6.md), [v5](docs/upgrade/v5.md), [v4](docs/upgrade/v4.md),
 [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md), [v0](docs/upgrade/v0.md).
 
+## v12.2.0 (2026-12-12)
+
+- `App` has a clock: `App::fromEnvironment(clock:)` / `fromCore(clock:)` (default `SystemClock`), readable as
+  `$app->clock`. `withFileLogger()`, `withFileSessions()`, `getSmtpMailer()`, `getRateLimiter()` and the repositories
+  use it without their own `clock:`.
+- `getSmtpMailer()`, `getRateLimiter()` and `getLogger()` return one shared object per `App` (also on its copies)
+  instead of a new one per call. A listener on the mailer (e.g. the log of sent emails of actra/backend) now sees all
+  mails of the project. Remove a `SystemClock`, `RateLimiter` or `SmtpMailer` built by hand in `public/index.php` and
+  use the getters (see `docs/setup.md`). Name the log of sent emails in the privacy policy (`docs/mail.md`).
+- A mail sent while the `SentMailListener`s run (e.g. the error mail of a logger with the same mailer) is no longer
+  reported to them, so a failing listener cannot mail and fail again without end.
+
 ## v12.1.1 (2026-12-12)
 
 - `'csp' => 'off'` in `.env.php` is only allowed with `'debug' => true`: without debug, `Core` stops with an

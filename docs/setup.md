@@ -65,19 +65,26 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   (`$this->projectContext()`, [views.md](views.md#services-of-the-project)); views need no constructor argument and
   the view factories no `create` closure for it.
 - `getSmtpMailer()`: an `SmtpMailer` from `mailer.hostname`, `mailer.username`, `mailer.password`,
-  `mailer.encryption` and `mailer.port` of `.env.php` ([mail.md](mail.md)); create it once and pass it on.
+  `mailer.encryption` and `mailer.port` of `.env.php` ([mail.md](mail.md)).
 - `getRateLimiter()`: the `RateLimiter` of the project (`<cacheDirectory>rateLimit/`, `rateLimit.secret` of
   `.env.php`), for the backend login, public forms and own limits ([rate-limiting.md](rate-limiting.md)).
+- `getSmtpMailer()`, `getRateLimiter()` and `getLogger()` create their object on the first call and return the same
+  one afterwards, also on the copies the `with…()` methods return: the project, its `ProjectContext` and libraries
+  (e.g. `ActraBackend::fromApp()`) share one mailer, one limiter and one logger. Build none of them by hand in
+  `public/index.php`. Call `withFileLogger(mailer:)` before handing `getLogger()` to other objects: an object that got
+  the logger before keeps it (without the mailer).
+- `$app->clock`: the clock of the `App` (`fromEnvironment(clock:)`, default `SystemClock`), used by the logger, the
+  sessions, the mailer, the rate limiter and the repositories; pass it to the project's own classes.
 - `withRepositories()`: the databases of `.env.php` for the views (`$this->repositories()->db(name: 'main')`);
   `withRepositories(class: ProjectRepositories::class)` with an own class
   ([database.md](database.md#databases-of-the-project)).
 - `withFileSessions(sessionSettings: new SessionSettings(maxLifeTime: 43200))`: the default session files with own
   settings.
-- `withFileLogger(mailer:, mailSenderAddress:, clock:)`: the default `FileLogger` with a mailer or a clock
-  ([Error log](#error-log)). `getLogger()` returns the logger of the `App` for the project's own classes (e.g. a
+- `withFileLogger(mailer:, mailSenderAddress:)`: the default `FileLogger` with a mailer
+  ([Error log](#error-log)); `clock:` only to replace the clock of the `App`. `getLogger()` returns the logger of the `App` for the project's own classes (e.g. a
   `LoginRateLimit`), so they write the same tickets.
-- `fromEnvironment()` takes the directories of `Core::fromEnvironment()` and `viewClassPrefix:` (the namespace of the
-  view classes, default `app`).
+- `fromEnvironment()` takes the directories of `Core::fromEnvironment()`, `viewClassPrefix:` (the namespace of the
+  view classes, default `app`) and `clock:`.
 - Special cases: `withRoute()` with an own `Route` (its language from `$app->getLanguage(code:)`), `$app->core` for
   the settings and directories, or `Core` directly:
 

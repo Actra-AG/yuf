@@ -101,7 +101,8 @@ $page->context->session?->getString(key: 'email');                     // the se
 Time-dependent code takes an `actra\yuf\clock\Clock` (`now(): DateTimeImmutable`, the signature of PSR-20's
 `ClockInterface`, without the `psr/clock` dependency) through its constructor. The argument is required: production
 code passes a `SystemClock`, tests pass a `FixedClock`. There is no static accessor and no default. `App` and `Core`
-use a `SystemClock` unless their `clock:` argument says otherwise.
+use a `SystemClock` unless their `clock:` argument says otherwise; `$app->clock` is the clock of the `App` for the
+project's own classes.
 
 ```php
 $logger = new FileLogger(

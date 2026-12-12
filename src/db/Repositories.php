@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace actra\yuf\db;
 
+use actra\yuf\clock\Clock;
 use actra\yuf\clock\SystemClock;
 use actra\yuf\core\EnvironmentSettings;
 use InvalidArgumentException;
@@ -40,7 +41,13 @@ class Repositories
     /** @var array<string, FrameworkDb> */
     private array $dbs = [];
 
-    final public function __construct(protected readonly EnvironmentSettings $environmentSettings) {}
+    /**
+     * @param Clock $clock The clock of the query logs (`App::withRepositories()` passes the clock of the App)
+     */
+    final public function __construct(
+        protected readonly EnvironmentSettings $environmentSettings,
+        protected readonly Clock $clock = new SystemClock(),
+    ) {}
 
     /**
      * The database `name`, opened on the first call
@@ -86,7 +93,7 @@ class Repositories
     {
         return new FrameworkDb(
             connectionParameters: DbConnectionParameters::forMysql(dbSettings: $dbSettings),
-            queryLog: new DbQueryLogList(clock: new SystemClock()),
+            queryLog: new DbQueryLogList(clock: $this->clock),
         );
     }
 }

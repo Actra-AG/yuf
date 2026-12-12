@@ -69,6 +69,61 @@ final class SentMailListenerTest extends TestCase
         $this->assertSame([], $listener->sentMails);
     }
 
+    public function testAMailSentByAListenerIsNotReportedToTheListenersAgain(): void
+    {
+        $mailer = new RecordingMailer(clock: new FixedClock(now: new DateTimeImmutable()));
+        // Like a sent-email log whose database is down: it reports the error by mail with the same mailer
+        $listener = new class ($mailer, $this->createMail()) implements SentMailListener {
+            public int $calls = 0;
+
+            public function __construct(
+                private readonly RecordingMailer $mailer,
+                private readonly TextMail $errorMail,
+            ) {}
+
+            #[Override]
+            public function onMailSent(SentMail $sentMail): void
+            {
+                $this->calls++;
+                $this->errorMail->send(abstractMailer: $this->mailer);
+            }
+        };
+        $mailer->addSentMailListener(sentMailListener: $listener);
+
+        $this->createMail()->send(abstractMailer: $mailer);
+
+        $this->assertSame(1, $listener->calls);
+        $this->assertCount(2, $mailer->sentMails);
+    }
+
+    public function testListenersAreToldAgainAfterAListenerThrew(): void
+    {
+        $mailer = new RecordingMailer(clock: new FixedClock(now: new DateTimeImmutable()));
+        $failingListener = new class implements SentMailListener {
+            public int $calls = 0;
+
+            #[Override]
+            public function onMailSent(SentMail $sentMail): void
+            {
+                $this->calls++;
+                throw new LogicException(message: 'The log is not available.');
+            }
+        };
+        $mailer->addSentMailListener(sentMailListener: $failingListener);
+        try {
+            $this->createMail()->send(abstractMailer: $mailer);
+            self::fail('The listener must throw.');
+        } catch (LogicException) {
+        }
+
+        try {
+            $this->createMail()->send(abstractMailer: $mailer);
+        } catch (LogicException) {
+        }
+
+        $this->assertSame(2, $failingListener->calls);
+    }
+
     public function testSendsWithoutListener(): void
     {
         $mailer = new RecordingMailer(clock: new FixedClock(now: new DateTimeImmutable()));
