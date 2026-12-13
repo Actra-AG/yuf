@@ -60,6 +60,15 @@ abstract class ParsedInputField extends InputField
     }
 
     /**
+     * Whether the typed getter can be called: `false` if the field holds text that could not be parsed (the getter
+     * would throw). For a draft that is saved even with errors: read only the readable fields.
+     */
+    final public function hasReadableValue(): bool
+    {
+        return !$this->holdsUnparsableText();
+    }
+
+    /**
      * @param string $type The type named in the message, e.g. `integer`.
      * @throws UnexpectedValueException If the field holds text that could not be parsed.
      */

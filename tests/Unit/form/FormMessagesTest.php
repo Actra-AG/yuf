@@ -10,10 +10,28 @@ declare(strict_types=1);
 namespace actra\yuf\tests\Unit\form;
 
 use actra\yuf\form\FormMessages;
+use Error;
 use PHPUnit\Framework\TestCase;
 
 final class FormMessagesTest extends TestCase
 {
+    public function testWithReplacesSingleTexts(): void
+    {
+        $german = FormMessages::german();
+
+        $messages = $german->with(selectEmptyOption: '-- Bitte wählen --');
+
+        $this->assertSame('-- Bitte wählen --', $messages->selectEmptyOption);
+        $this->assertSame($german->invalidInput, $messages->invalidInput);
+        $this->assertSame('-- Bitte auswählen --', $german->selectEmptyOption);
+    }
+
+    public function testWithAnUnknownNameThrows(): void
+    {
+        $this->expectException(Error::class);
+        FormMessages::german()->with(unknownText: 'x');
+    }
+
     public function testDefaultsAreEnglish(): void
     {
         $messages = new FormMessages();

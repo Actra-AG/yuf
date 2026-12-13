@@ -481,6 +481,18 @@ final class BaseViewTest extends TestCase
         $this->assertStringContainsString('"success"', $response->getContentString() ?? '');
     }
 
+    public function testRedirectIsSentThroughTheSenderOfTheContext(): void
+    {
+        $response = RecordingResponseSender::capture(
+            action: static fn(ResponseSender $sender) => new ConfigurableTestView(
+                context: ViewContextFactory::create(responseSender: $sender),
+            )->callRedirectAndExit(uri: '/done.html'),
+        );
+
+        $this->assertSame(HttpStatusCodeEnum::HTTP_SEE_OTHER, $response->httpStatusCode);
+        $this->assertStringEndsWith('/done.html', $response->getHeader(key: 'Location') ?? '');
+    }
+
     public function testErrorResponseIsSentThroughTheSenderOfTheContext(): void
     {
         $response = RecordingResponseSender::capture(

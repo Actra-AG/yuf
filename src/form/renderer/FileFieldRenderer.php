@@ -26,6 +26,17 @@ final class FileFieldRenderer extends FormRenderer
     #[Override]
     public function createHtmlTag(): HtmlTag
     {
+        return $this->build(framed: false);
+    }
+
+    #[Override]
+    public function createFramedHtmlTag(): HtmlTag
+    {
+        return $this->build(framed: true);
+    }
+
+    private function build(bool $framed): HtmlTag
+    {
         $fileField = $this->fileField;
         $alreadyUploadedFiles = $fileField->getFiles();
         $stillAllowedToUploadCount = $fileField->maxFileUploadCount - count(value: $alreadyUploadedFiles);
@@ -88,10 +99,11 @@ final class FileFieldRenderer extends FormRenderer
                 htmlTagAttribute: HtmlTagAttribute::fromName(name: 'multiple'),
             );
         }
-        FormRenderer::addAriaAttributesToHtmlTag(
-            formField: $fileField,
-            parentHtmlTag: $inputTag,
-        );
+        if ($framed) {
+            FormRenderer::addAriaAttributesToHtmlTag(formField: $fileField, parentHtmlTag: $inputTag);
+        } else {
+            FormRenderer::addAriaInvalidToHtmlTag(formField: $fileField, parentHtmlTag: $inputTag);
+        }
         $divFileUpload->addTag(htmlTag: $inputTag);
         // Add the fileStore-Pointer-ID for the SESSION as a hidden field
         $hiddenField = new HtmlTag(

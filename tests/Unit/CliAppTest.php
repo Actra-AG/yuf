@@ -165,6 +165,7 @@ final class CliAppTest extends TestCase
         $provider = $this->createCliApp();
 
         $this->assertSame('2026-12-13 03:00:00', $provider->clock->now()->format(format: 'Y-m-d H:i:s'));
+        $this->assertSame($provider->environmentSettings, $provider->getEnvironmentSettings());
     }
 
     public function testUncaughtExceptionIsLoggedAndPrintedWithoutItsMessage(): void

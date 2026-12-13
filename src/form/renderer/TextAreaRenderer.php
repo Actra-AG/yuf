@@ -23,6 +23,17 @@ final class TextAreaRenderer extends FormRenderer
     #[Override]
     public function createHtmlTag(): HtmlTag
     {
+        return $this->build(framed: false);
+    }
+
+    #[Override]
+    public function createFramedHtmlTag(): HtmlTag
+    {
+        return $this->build(framed: true);
+    }
+
+    private function build(bool $framed): HtmlTag
+    {
         $textAreaField = $this->textAreaField;
         $textareaTag = new HtmlTag(
             name: 'textarea',
@@ -60,10 +71,11 @@ final class TextAreaRenderer extends FormRenderer
                 htmlTagAttribute: HtmlTagAttribute::fromName(name: 'autofocus'),
             );
         }
-        FormRenderer::addAriaAttributesToHtmlTag(
-            formField: $textAreaField,
-            parentHtmlTag: $textareaTag,
-        );
+        if ($framed) {
+            FormRenderer::addAriaAttributesToHtmlTag(formField: $textAreaField, parentHtmlTag: $textareaTag);
+        } else {
+            FormRenderer::addAriaInvalidToHtmlTag(formField: $textAreaField, parentHtmlTag: $textareaTag);
+        }
         $textareaTag->addText(htmlText: HtmlText::fromHtml(html: $textAreaField->renderValue()));
         return $textareaTag;
     }

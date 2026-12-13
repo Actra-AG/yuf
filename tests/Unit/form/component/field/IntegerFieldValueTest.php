@@ -140,6 +140,28 @@ final class IntegerFieldValueTest extends TestCase
         $field->getValueAsInt();
     }
 
+    #[DataProvider('invalidInputProvider')]
+    public function testInvalidInputIsNotReadable(string $input): void
+    {
+        $field = $this->createField();
+        $field->validate(input: FormInput::fromArray(data: ['amount' => $input]));
+
+        $this->assertFalse($field->hasReadableValue());
+    }
+
+    public function testValidAndEmptyInputIsReadable(): void
+    {
+        $valid = $this->createField();
+        $valid->validate(input: FormInput::fromArray(data: ['amount' => '12']));
+        $empty = $this->createField();
+        $empty->validate(input: FormInput::fromArray(data: ['amount' => '']));
+
+        $this->assertTrue($valid->hasReadableValue());
+        $this->assertSame(12, $valid->getValueAsInt());
+        $this->assertTrue($empty->hasReadableValue());
+        $this->assertNull($empty->getValueAsInt());
+    }
+
     public function testInvalidInputGivesExactlyOneError(): void
     {
         $field = $this->createField(requiredError: HtmlText::fromHtml(html: 'Required'));

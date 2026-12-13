@@ -44,7 +44,7 @@ final class DefinitionListRenderer extends FormRenderer
                 ));
             }
             $defaultFormFieldRenderer = $formField->getDefaultRenderer();
-            $divTag->addTag($defaultFormFieldRenderer->createHtmlTag());
+            $divTag->addTag($defaultFormFieldRenderer->createFramedHtmlTag());
 
             FormRenderer::addErrorsToParentHtmlTag($formField, $divTag);
             if ($formField->fieldInfo !== null) {
@@ -80,7 +80,7 @@ final class DefinitionListRenderer extends FormRenderer
         }
 
         $defaultFormFieldRenderer = $formField->getDefaultRenderer();
-        $fieldTag = $defaultFormFieldRenderer->createHtmlTag();
+        $fieldTag = $defaultFormFieldRenderer->createFramedHtmlTag();
 
         if ($additionalColumnContent !== null) {
             $column1 = new HtmlTag('div', false, [HtmlTagAttribute::fromText(name: 'class', text: 'form-col-1')]);

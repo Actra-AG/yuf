@@ -216,6 +216,12 @@ final readonly class CliApp implements AppServiceProvider
         return clone($this, ['languages' => [...$this->languages, new Language(code: $code, locale: $locale)]]);
     }
 
+    #[Override]
+    public function getEnvironmentSettings(): EnvironmentSettings
+    {
+        return $this->environmentSettings;
+    }
+
     /** A new collection of the languages added so far */
     #[Override]
     public function getLanguages(): LanguageCollection

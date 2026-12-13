@@ -40,7 +40,7 @@ final class CompactFieldRenderer extends FormRenderer
                 : [],
         );
         $divTag->addTag(htmlTag: FormRenderer::createLabelTag(formField: $formField));
-        $divTag->addTag(htmlTag: $formField->getDefaultRenderer()->createHtmlTag());
+        $divTag->addTag(htmlTag: $formField->getDefaultRenderer()->createFramedHtmlTag());
         FormRenderer::addErrorsToParentHtmlTag(formComponentWithErrors: $formField, parentHtmlTag: $divTag);
         FormRenderer::addFieldInfoToParentHtmlTag(formFieldWithFieldInfo: $formField, parentHtmlTag: $divTag);
 

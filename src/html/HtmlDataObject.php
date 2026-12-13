@@ -24,7 +24,7 @@ use stdClass;
  */
 class HtmlDataObject
 {
-    /** @var array<string, bool|HtmlDataObject|list<HtmlDataObject>|string|null> */
+    /** @var array<string, bool|float|HtmlDataObject|int|list<HtmlDataObject>|string|null> */
     private array $values;
 
     /**
@@ -86,6 +86,22 @@ class HtmlDataObject
         }
 
         $this->values[$propertyName] = $copies;
+    }
+
+    /**
+     * A number, e.g. for `gt`/`ge`/`lt`/`le` of `tst:if`; output as it is (needs no escaping).
+     */
+    public function addInt(string $propertyName, ?int $int): void
+    {
+        $this->values[$propertyName] = $int;
+    }
+
+    /**
+     * @see HtmlDataObject::addInt()
+     */
+    public function addFloat(string $propertyName, ?float $float): void
+    {
+        $this->values[$propertyName] = $float;
     }
 
     public function addBooleanValue(string $propertyName, bool $booleanValue): void

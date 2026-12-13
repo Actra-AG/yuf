@@ -642,6 +642,14 @@ final class AppTest extends TestCase
         $app->prepare();
     }
 
+    public function testServicesOfTheProviderAreThoseOfCore(): void
+    {
+        $app = $this->createApp();
+
+        $this->assertSame($app->core->environmentSettings, $app->getEnvironmentSettings());
+        $this->assertSame($app->core->availableLanguages, $app->getLanguages());
+    }
+
     public function testLanguagesAreAddedToCore(): void
     {
         $app = $this->createApp()

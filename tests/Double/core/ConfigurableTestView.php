@@ -114,6 +114,11 @@ final class ConfigurableTestView extends BaseView
         $this->setSuccessResponseContent(data: $data, sendAndExit: $sendAndExit);
     }
 
+    public function callRedirectAndExit(string $uri): never
+    {
+        $this->redirectAndExit(uri: $uri);
+    }
+
     public function callRespondNotModifiedIfUnchanged(string $dataVersion): void
     {
         $this->respondNotModifiedIfUnchanged(dataVersion: $dataVersion);

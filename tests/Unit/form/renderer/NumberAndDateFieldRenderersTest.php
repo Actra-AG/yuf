@@ -66,7 +66,7 @@ final class NumberAndDateFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['a' => 'abc']));
 
         $this->assertSame(
-            '<input type="text" name="a" id="a" value="abc" aria-invalid="true" aria-describedby="a-error">',
+            '<input type="text" name="a" id="a" value="abc" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -171,7 +171,7 @@ final class NumberAndDateFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['d' => '2020-02-30']));
 
         $this->assertSame(
-            '<input type="date" name="d" id="d" value="2020-02-30" aria-invalid="true" aria-describedby="d-error">',
+            '<input type="date" name="d" id="d" value="2020-02-30" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -207,7 +207,7 @@ final class NumberAndDateFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['t' => '25:00']));
 
         $this->assertSame(
-            '<input type="time" name="t" id="t" value="25:00" aria-invalid="true" aria-describedby="t-error">',
+            '<input type="time" name="t" id="t" value="25:00" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -224,7 +224,7 @@ final class NumberAndDateFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['t' => '']));
 
         $this->assertSame(
-            '<input type="time" name="t" id="t" value="" aria-invalid="true" aria-describedby="t-error">',
+            '<input type="time" name="t" id="t" value="" aria-invalid="true">',
             $field->render(),
         );
     }

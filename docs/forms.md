@@ -2,7 +2,8 @@
 
 A `Form` holds fields. Every field stores and returns its value with a precise type, so no casting is needed. The texts
 a form creates itself (e.g. "The invalid input was ignored.") are English; `FormMessages::german()`, `french()` and
-`italian()` have the German, French and Italian texts, own texts are named arguments of `FormMessages`.
+`italian()` have the German, French and Italian texts, own texts are named arguments of `FormMessages` or replace single
+texts: `FormMessages::german()->with(selectEmptyOption: '-- Bitte wählen --')`.
 
 ```php
 $form = new Form(context: $this->context->formContext, name: 'order', messages: FormMessages::german());
@@ -80,6 +81,14 @@ $agree = new BooleanField(name: 'agree', label: HtmlText::fromHtml(html: 'I agre
 $tags = new MultiSelectOptionsField(name: 'tags', label: $label, formOptions: $options, initialValues: ['a']);
 ```
 
+A draft that is saved even with errors reads a number, date or time field (`IntegerField`, `FloatField`,
+`DecimalField`, `DateField`, `TimeField`, `HiddenIntegerField`) only if `hasReadableValue()` is `true`; otherwise the
+posted text could not be parsed:
+
+```php
+$quantity = $quantityField->hasReadableValue() ? $quantityField->getValueAsInt() : null;
+```
+
 ## Formatting amounts
 
 The values of the number fields have no thousands separator. `AmountFormatter` (`actra\yuf\common`) formats them for
@@ -128,6 +137,9 @@ Search forms: `SearchState::checkOptionsFilter()`, `checkMultiOptionsFilter()` (
 They remember keys as strings and drop remembered keys that are not an option any more. A posted `''` (the empty
 option of the field, e.g. `individualEmptyValueLabel`) resets `checkOptionsFilter()` to `''` and
 `checkIntOptionsFilter()` to `null` (no filter).
+A value the page chooses itself (e.g. from its URL, `?status=open`) goes to `preselected:` of `checkString()`,
+`checkOptionsFilter()` or `checkIntOptionsFilter()`, not to `default:`: it is remembered like input, so the form keeps
+it when it is sent to another URL; the input of the request wins. Defaults are never remembered.
 
 ## Maximum length
 
@@ -163,12 +175,19 @@ a plain `<div>` with the label and the control (plus errors and field info, only
 For one field, call `$field->setRenderer(renderer: new CompactFieldRenderer(formField: $field))`. Meant for search and
 filter forms.
 
+A frame renders the error element (`<name>-error`) and the field info (`<name>-info`) of its field, and the control
+refers to them with `aria-describedby`. A control rendered alone (`$field->render()` in a template) gets only
+`aria-invalid`: the template renders the errors itself. An own frame renderer gets the control with
+`$formField->getDefaultRenderer()->createFramedHtmlTag()` and renders both elements with
+`FormRenderer::addErrorsToParentHtmlTag()` and `addFieldInfoToParentHtmlTag()`.
+
 ## Rules
 
 Rules are small pure predicates with a typed parameter; the field calls them for a non-empty value only. Add them with
 `addRule()` (text), `addValueRule()` (`IntegerField`, `FloatField`, `DecimalField`) or `addEachRule()` (every line of a
 `TextAreaField`, every key of a multi field). A custom rule extends the base that fits the value (`StringRule`,
-`StringListRule`, `IntegerRule`, `FloatRule`, `DecimalRule`):
+`StringListRule`, `IntegerRule`, `FloatRule`, `DecimalRule`); it gets only the value, so request data (e.g. the client IP
+of `$this->context->formContext->httpRequest`) goes into its constructor:
 
 ```php
 final class NoSpacesRule extends StringRule

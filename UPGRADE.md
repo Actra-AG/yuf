@@ -5,6 +5,23 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v7](docs/upgrade/v7.md), [v6](docs/upgrade/v6.md), [v5](docs/upgrade/v5.md), [v4](docs/upgrade/v4.md),
 [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md), [v0](docs/upgrade/v0.md).
 
+## v12.4.0 (2026-12-13)
+
+- `AppServiceProvider::getEnvironmentSettings()` (`App`, `CliApp`): a project factory reads its own `.env.php` keys
+  without a second argument. Own implementations of the interface add the method.
+- `FormMessages::with(...)` replaces single texts, e.g. `FormMessages::german()->with(selectEmptyOption: '…')`.
+- A control rendered alone (`$field->render()` of an input, textarea or file field) no longer gets
+  `aria-describedby="<name>-error"` / `<name>-info`: only a frame renders those elements. Own frame renderers get the
+  control with `createFramedHtmlTag()` instead of `createHtmlTag()` to keep the reference (`docs/forms.md`).
+- `HtmlDataObject::addInt()` / `addFloat()` (numbers for `gt`/`lt` of `tst:if`).
+- `ParsedInputField::hasReadableValue()`: whether the typed getter of a number, date or time field can be read, e.g.
+  for drafts saved with errors (`docs/forms.md`).
+- `BaseView::redirectAndExit(uri:)` sends through the response sender of the context (recorded in tests). A project
+  base view with an own method of that name renames it or makes it compatible.
+- `SearchState::checkString()`, `checkOptionsFilter()`, `checkIntOptionsFilter()`: `preselected:` for a value the page
+  chooses (e.g. from its URL); it is remembered even if it equals the default.
+- Docs: migration guide from the old framework, project context in views, CLI and opcache notes.
+
 ## v12.3.0 (2026-12-13)
 
 - New `CliApp` for CLI scripts and cron jobs: the services of `App` (logger, SMTP mailer, rate limiter, repositories,

@@ -26,6 +26,17 @@ class InputFieldRenderer extends FormRenderer
     #[Override]
     public function createHtmlTag(): HtmlTag
     {
+        return $this->build(framed: false);
+    }
+
+    #[Override]
+    public function createFramedHtmlTag(): HtmlTag
+    {
+        return $this->build(framed: true);
+    }
+
+    private function build(bool $framed): HtmlTag
+    {
         $formField = $this->formField;
         $inputTag = new HtmlTag(name: 'input', selfClosing: true);
         $inputTag->addHtmlTagAttribute(
@@ -63,10 +74,11 @@ class InputFieldRenderer extends FormRenderer
                 htmlTagAttribute: HtmlTagAttribute::fromText(name: 'maxlength', text: $formField->maxLength),
             );
         }
-        FormRenderer::addAriaAttributesToHtmlTag(
-            formField: $formField,
-            parentHtmlTag: $inputTag,
-        );
+        if ($framed) {
+            FormRenderer::addAriaAttributesToHtmlTag(formField: $formField, parentHtmlTag: $inputTag);
+        } else {
+            FormRenderer::addAriaInvalidToHtmlTag(formField: $formField, parentHtmlTag: $inputTag);
+        }
         return $inputTag;
     }
 }

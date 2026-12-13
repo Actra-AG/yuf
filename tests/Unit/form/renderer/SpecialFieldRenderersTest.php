@@ -144,7 +144,7 @@ final class SpecialFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['phone' => 'abc']));
 
         $this->assertSame(
-            '<input type="tel" name="phone" id="phone" value="abc" aria-invalid="true" aria-describedby="phone-error">',
+            '<input type="tel" name="phone" id="phone" value="abc" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -155,8 +155,7 @@ final class SpecialFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['phone' => '"><b>x']));
 
         $this->assertSame(
-            '<input type="tel" name="phone" id="phone" value="&quot;&gt;&lt;b&gt;x" aria-invalid="true"'
-            . ' aria-describedby="phone-error">',
+            '<input type="tel" name="phone" id="phone" value="&quot;&gt;&lt;b&gt;x" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -167,7 +166,7 @@ final class SpecialFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['phone' => '']));
 
         $this->assertSame(
-            '<input type="tel" name="phone" id="phone" value="" aria-invalid="true" aria-describedby="phone-error">',
+            '<input type="tel" name="phone" id="phone" value="" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -219,8 +218,7 @@ final class SpecialFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['zip' => 'x"y']));
 
         $this->assertSame(
-            '<input type="text" name="zip" id="zip" value="x&quot;y" maxlength="10" aria-invalid="true"'
-            . ' aria-describedby="zip-error">',
+            '<input type="text" name="zip" id="zip" value="x&quot;y" maxlength="10" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -231,8 +229,7 @@ final class SpecialFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: []));
 
         $this->assertSame(
-            '<input type="text" name="zip" id="zip" value="" maxlength="10" aria-invalid="true"'
-            . ' aria-describedby="zip-error">',
+            '<input type="text" name="zip" id="zip" value="" maxlength="10" aria-invalid="true">',
             $field->render(),
         );
     }
@@ -267,8 +264,7 @@ final class SpecialFieldRenderersTest extends TestCase
         $field->validate(input: FormInput::fromArray(data: ['iban' => 'xx<']));
 
         $this->assertSame(
-            '<input type="text" name="iban" id="iban" value="xx&lt;" aria-invalid="true"'
-            . ' aria-describedby="iban-error">',
+            '<input type="text" name="iban" id="iban" value="xx&lt;" aria-invalid="true">',
             $field->render(),
         );
     }

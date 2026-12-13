@@ -255,6 +255,29 @@ abstract class BaseView
         $this->context->content->setETag(eTag: $eTag);
     }
 
+    /**
+     * Sends a redirect and ends the view (`HttpResponse::redirectAndExit()` with the request and the response sender
+     * of the context, so a test records it with `RecordingResponseSender`). An absolute URI is used as it is: never
+     * pass input of the request (open redirect); a return target from the request must be a path that starts with `/`
+     * and not `//` (see `LoginRedirect::findReturnPath()`).
+     *
+     * @param bool $sameSiteLax Sends the session cookie with `SameSite=Lax`, so it comes back from another site (e.g.
+     *     after a payment provider)
+     */
+    protected function redirectAndExit(
+        string $uri,
+        HttpStatusCodeEnum $httpStatusCode = HttpStatusCodeEnum::HTTP_SEE_OTHER,
+        bool $sameSiteLax = false,
+    ): never {
+        HttpResponse::redirectAndExit(
+            relativeOrAbsoluteUri: $uri,
+            httpRequest: $this->context->httpRequest,
+            httpStatusCode: $httpStatusCode,
+            sameSiteLaxSessionHandler: $sameSiteLax ? $this->context->sessionHandler : null,
+            responseSender: $this->context->responseSender,
+        );
+    }
+
     protected function getHtmlDocument(): HtmlDocument
     {
         return $this->context->getHtmlDocument();

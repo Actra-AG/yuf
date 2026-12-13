@@ -9,10 +9,12 @@ declare(strict_types=1);
 
 namespace actra\yuf\form;
 
+use Error;
+
 /**
  * The texts the form code creates itself. Plain text, encoded when it is rendered. The defaults are English;
  * `FormMessages::german()`, `french()` and `italian()` have the German, French and Italian texts (formal address, Swiss
- * usage). Pass it to `Form(messages: ...)`.
+ * usage). Pass it to `Form(messages: ...)`; replace single texts with `with()`.
  *
  * Placeholders: `[field]` in `invalidOption`, `[max]` in `tooManyFiles`, `[fileName]` in `duplicateFile`,
  * `[maxSize]` in `fileExceedsMaxSize`, `[min]` in `passwordTooShort`, `[max]` in `tooLong`. `spamHoneypotFilled` names
@@ -51,6 +53,18 @@ final readonly class FormMessages
         public string $captchaUnavailable = 'The security check is not available at the moment. Please try again'
         . ' later.',
     ) {}
+
+    /**
+     * A copy with single texts replaced, e.g. `FormMessages::german()->with(selectEmptyOption: '-- Bitte wählen --')`.
+     *
+     * @param string ...$texts The new texts as named arguments (property name => text)
+     *
+     * @throws Error if a name is not a text of the class
+     */
+    public function with(string ...$texts): FormMessages
+    {
+        return clone($this, $texts);
+    }
 
     public static function german(): FormMessages
     {

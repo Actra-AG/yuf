@@ -104,12 +104,15 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2020)
 | Own code for "the page requested before the login" → `withLoginTarget(loginTarget: LoginTarget::local(path: '/login.html'))` and `LoginRedirect::findReturnPath()` | `UnauthorizedAccessRightException` | [views.md](../views.md#required-access-rights-and-the-login-page) |
 | ⚠️ A host that is not in `allowedDomains` gets a 404, also over HTTP (no redirect to HTTPS) | `allowedDomains` | [UPGRADE.md](../../UPGRADE.md#-routing-host-and-language-files) |
 
+Every `with…()` of `App` returns a changed copy: chain the calls or reassign (`$app = $app->withRepositories()`) and
+run the configured copy. All copies share one `Core`.
+
 ## 3. Settings
 
 | Old → new | Search term | Details |
 |:--|:--|:--|
 | Constant class for per-environment values and secrets (`EnvSettings::DB_PASSWORD`, `::DEBUG`, mail server, IP whitelists) → own flat keys in `.env.php` (`'db.password'`), read with `$core->environmentSettings->getString()`, `getInt()`, `getBool()`, `getStringList()`, `getEnum()` and passed to own settings objects; constants that are the same everywhere may stay | `EnvSettings::` | [setup.md](../setup.md#environment-settings) |
-| `Core::config()`, `Core::get()` → `$core->environmentSettings`, `$core->logDirectory` etc., passed on; in views `$this->context->…` | `Core::config(`, `Core::get(` | [v4.md](v4.md#-coreconfig-is-removed-the-environment-settings-are-typed), [v4.md](v4.md#-coreget-removed) |
+| `Core::config()`, `Core::get()` → `$core->environmentSettings`, `$core->logDirectory` etc., passed on; in views the project context (`App::withProjectContext()`, `$this->projectContext()`), also for `debug`, own `.env.php` keys and the mailer | `Core::config(`, `Core::get(` | [views.md](../views.md#services-of-the-project), [v4.md](v4.md#-coreconfig-is-removed-the-environment-settings-are-typed), [v4.md](v4.md#-coreget-removed) |
 | ⚠️ A locale with `.UTF-8` (`de_CH.UTF-8`) passed on to `DbSettings(timeNamesLanguage:)` throws: MySQL expects `de_CH` | `timeNamesLanguage`, `->locale` | [database.md](../database.md#connection) |
 
 ## 4. Database
@@ -152,7 +155,7 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2020)
 | `getInputString()`, `getInputInteger()` → `getQueryString()` / `getPostString()` etc.; ⚠️ query and post are not merged any more | `getInput` | [v4.md](v4.md#-no-merged-input-query-or-post) |
 | ⚠️ Number getters are strict: `'12abc'`, `''`, `'+5'` give `null` instead of a number or `0` | `getInputInteger`, `?? 0` | [v4.md](v4.md#-numbers-are-strict) |
 | `HttpStatusCode::X` → `HttpStatusCodeEnum::X` | `HttpStatusCode::` | [v4.md](v4.md#-request-response-and-error-names-follow-the-coding-standard) |
-| `HttpResponse::redirectAndExit($uri)` → `redirectAndExit(relativeOrAbsoluteUri:, httpRequest:)`; `setSameSiteCookieTemporaryToLax:` → `sameSiteLaxSessionHandler:` | `redirectAndExit(` | [v4.md](v4.md#-sending-ends-with-never-a-responsesender-can-be-passed) |
+| `HttpResponse::redirectAndExit($uri)` → in views `$this->redirectAndExit(uri:)` (request and response sender of the context, recorded in tests), elsewhere `redirectAndExit(relativeOrAbsoluteUri:, httpRequest:, responseSender:)`; `setSameSiteCookieTemporaryToLax:` → `sameSiteLaxSessionHandler:` | `redirectAndExit(` | [v4.md](v4.md#-sending-ends-with-never-a-responsesender-can-be-passed) |
 | `createResponseFromFilePath(…)` → `+ httpRequest:`, returns a response instead of ending the script; ⚠️ HTML, SVG, XML and JS files are always downloaded | `createResponseFromFilePath(` | [v4.md](v4.md#-httpresponsecreateresponsefromfilepath-no-longer-ends-the-script), [UPGRADE.md](../../UPGRADE.md#-file-responses-and-content-security-policy) |
 | `UrlHelper::generateAbsoluteUri($uri)` → `+ httpRequest:` | `generateAbsoluteUri(` | [v4.md](v4.md#-changed-constructors-and-methods-1) |
 | ⚠️ HTML, JSON and text responses are sent with `Cache-Control: private, no-store`; opt-in `respondNotModifiedIfUnchanged()` | caching | [views.md](../views.md#responses-and-caching) |
@@ -196,7 +199,7 @@ the output; afterwards check every `addHtml()` and `fromHtml()` that gets user d
 |:--|:--|:--|
 | `$_SESSION[…]` → `$this->context->session?->set()`, `getString()`, `getInt()`, `remove()` …; the key `yuf` is reserved | `$_SESSION` | [session-and-login.md](../session-and-login.md#session) |
 | `session_start()` → nothing: ⚠️ the session starts on first use and is closed after the view (later writes throw) | `session_start(` | [v4.md](v4.md#-the-session-starts-on-first-use), [v4.md](v4.md#-the-session-is-closed-after-the-view) |
-| `AbstractSessionHandler::getSessionHandler()`, `register()` → `$this->context->sessionHandler`, `$session->getId()`, `clearUserData()` | `AbstractSessionHandler::` | [v4.md](v4.md#-static--instance) |
+| `AbstractSessionHandler::getSessionHandler()`, `register()` → `$this->context->sessionHandler`, `$this->context->session?->getId()` (static helpers get the ID as a parameter), `clearUserData()` | `AbstractSessionHandler::` | [v4.md](v4.md#-static--instance) |
 | `SessionSettingsModel` → `SessionSettings` | `SettingsModel` | [v4.md](v4.md#-settings-bundles-and-value-objects-without-model-suffix) |
 | Static `AuthSession::isLoggedIn()`, `logIn(authSessionID:)`, `logOut()`, `getAuthSessionID()` → `$this->context->authSession?->isLoggedIn()`, `logIn(authSessionId:)`, …; ⚠️ `logOut()` clears all session data | `AuthSession::` | [v4.md](v4.md#-static--instance) |
 | `CsrfToken::getToken()`, `validateToken()`, `renderAsHiddenPostField()` → `$this->context->formContext->csrfTokenSource`, `CsrfHiddenFieldRenderer`; never in the URL | `CsrfToken::`, `csrftoken` | [v4.md](v4.md#-static--instance), [v4.md](v4.md#-the-csrf-token-is-never-read-from-the-url) |
@@ -215,7 +218,7 @@ The [form checklist of v4.0.0](v4.md#v400-2026-10-04) goes through a form step b
 | `new Form(name:)` → `new Form(context: $this->context->formContext, name:, messages: FormMessages::german())`; ⚠️ without `messages:` all texts are English | `new Form(`, `extends Form` | [v4.md](v4.md#v400-2026-10-04) |
 | `getRawValue()` → `getValueAsString()`, `getValueAsInt()`, `getValueAsDecimal()`, `getValues()`, `isChecked()`, `getFiles()`, `getRequiredValueAs…()` | `getRawValue(` | [forms.md](../forms.md#typed-values) |
 | `AmountField` → `IntegerField`, `FloatField`, `DecimalField(scale:)`; `HiddenField(valueIsInt:)` → `HiddenIntegerField`; multiple selection → `MultiSelectOptionsField`, `MultiToggleField` | `AmountField`, `valueIsInt`, `multiple: true` | [v4.md](v4.md#v400-2026-10-04) |
-| `setValue()` + `setOriginalValue()` → value in the constructor, typed `setValue()`; `addRule(new RequiredRule(…))` → `addRequiredRule()`; `extends FormRule` → `StringRule`, `IntegerRule`, …; validation rules of the field types are removed | `setOriginalValue`, `RequiredRule`, `extends FormRule` | same |
+| `setValue()` + `setOriginalValue()` → value in the constructor, typed `setValue()`; `addRule(new RequiredRule(…))` → `addRequiredRule()`; `extends FormRule` → `StringRule`, `IntegerRule`, … (a rule gets only the value: request data such as the client IP goes into its constructor, `$this->context->formContext->httpRequest`); validation rules of the field types are removed | `setOriginalValue`, `RequiredRule`, `extends FormRule` | same |
 | `addError(string, bool)` → `addError(errorMessage: HtmlText::fromText(…))` | `addError(` | same |
 | `InputTypeValue`, `AutoCompleteValue`, `RadioOptionsLayout`, `CheckboxOptionsLayout` → `…Enum`; `PasswordField(autoComplete:)` → `purpose: PasswordPurposeEnum::…` | `InputTypeValue`, `AutoCompleteValue` | same |
 | `EmailField(…)` → `+ mailDomainResolver: $this->context->formContext->mailDomainResolver` (`null`: syntax only) | `new EmailField(` | [UPGRADE.md](../../UPGRADE.md#-email-fields-null-mx-rejected-mail-domain-resolver-from-the-form-context-no-domain-check-in-debug-mode) |
@@ -238,6 +241,8 @@ The [form checklist of v4.0.0](v4.md#v400-2026-10-04) goes through a form step b
 | `SMTPMailer(…, useTls:)` → `SmtpMailer(serverAddress:, hostName:, smtpUserName:, smtpPassword:, serverNameCache: $core->fileCache, encryption: SmtpEncryptionEnum::STARTTLS)`; `$mail->send()` → `send(abstractMailer: $mailer)`; `MailerConstants::` → enums | `SMTPMailer`, `->send(`, `MailerConstants::` | [mail.md](../mail.md), [v4.md](v4.md#-the-mailers-require-servernamecache) |
 | Other renames: `FrameworkDB` → `FrameworkDb`, `SimpleXMLExtended` → `SimpleXmlExtended`, `addCC()` → `addCc()`, `StringUtils` methods in camelCase, `IpTypeEnum::ip` → `IP` | the old names | [v4.md](v4.md#-class-method-and-constant-names-follow-the-coding-standard) |
 | Removed without class of that name: `FrameworkUtils`, `TimeUtils`, `JsonWebToken`, `ImageResizer`, `ValidatedCompanyNumber`, `MailerFunctions` → own code, or `AmountFormatter`, `AuthWebToken` | the class names | [v4.md](v4.md#-mailerfunctions-is-removed) |
+| ⚠️ `FormMessages::german()`: the empty option of selects is `-- Bitte auswählen --` (was `-- Bitte wählen --`); keep the old text with `FormMessages::german()->with(selectEmptyOption: '-- Bitte wählen --')` | `Bitte wählen` | [forms.md](../forms.md) |
+| ⚠️ `BooleanField` posts `<name>[]=checked` (was `<name>=1`): adapt JavaScript selectors (`[name="<name>[]"]`) and tests | `BooleanField` | [forms.md](../forms.md) |
 | `CountryCodeEnum::AA`, `UR`, `HQ`, `JN`, `JQ`, `VZ`, `AN`, `CS`, `YU` removed → migrate stored values | `CountryCodeEnum::` | [UPGRADE.md](../../UPGRADE.md#-countrycodeenum-codes-without-country-removed) |
 
 ## Before going live

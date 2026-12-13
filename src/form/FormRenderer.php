@@ -89,6 +89,23 @@ abstract class FormRenderer
         $parentHtmlTag->addTag(htmlTag: $divTag);
     }
 
+    /**
+     * `aria-invalid` of a field with errors, for a control rendered without frame (`createHtmlTag()`): it points to no
+     * error or info element, because only a frame renders them (see `createFramedHtmlTag()`).
+     */
+    public static function addAriaInvalidToHtmlTag(FormField $formField, HtmlTag $parentHtmlTag): void
+    {
+        if ($formField->hasErrors(withChildElements: false)) {
+            $parentHtmlTag->addHtmlTagAttribute(
+                htmlTagAttribute: HtmlTagAttribute::fromText(name: 'aria-invalid', text: 'true'),
+            );
+        }
+    }
+
+    /**
+     * `aria-invalid` and `aria-describedby` (the error element `<name>-error` and the info element `<name>-info` of
+     * `addErrorsToParentHtmlTag()` and `addFieldInfoToParentHtmlTag()`): only for a control whose frame renders them.
+     */
     public static function addAriaAttributesToHtmlTag(FormField $formField, HtmlTag $parentHtmlTag): void
     {
         $ariaDescribedBy = [];
@@ -116,4 +133,14 @@ abstract class FormRenderer
      * call builds and returns a new tag, so a component can be rendered more than once.
      */
     abstract public function createHtmlTag(): HtmlTag;
+
+    /**
+     * The tag of a control inside a frame that renders the error and the info element of the field
+     * (`DefinitionListRenderer`, `CompactFieldRenderer`): the control refers to them with `aria-describedby`.
+     * `createHtmlTag()` renders the control alone (e.g. a field placed in a template), without that reference.
+     */
+    public function createFramedHtmlTag(): HtmlTag
+    {
+        return $this->createHtmlTag();
+    }
 }

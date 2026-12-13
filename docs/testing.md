@@ -28,7 +28,9 @@ require __DIR__ . '/../vendor/autoload.php';
 
 ## Redirects, downloads and other responses that end the script
 
-Redirects, file downloads and JSON responses with `sendAndExit` end the script. Give `Core` a
+Redirects, file downloads and JSON responses with `sendAndExit` end the script. Views send them through the response
+sender of the context (`$this->redirectAndExit()`, `setSuccessResponseContent(sendAndExit: true)`; a direct call of
+`HttpResponse::redirectAndExit()` needs `responseSender: $this->context->responseSender`). Give `Core` a
 `RecordingResponseSender`: it records the response and throws `ResponseSentException` instead of ending the process.
 `RecordingResponseSender::capture()` runs the code and returns the sent response:
 

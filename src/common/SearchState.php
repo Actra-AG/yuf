@@ -88,18 +88,31 @@ final class SearchState
     }
 
     /**
-     * The text of a search field: the input of this request, else the remembered value, else the default. The
-     * session is only written when the value changes.
+     * The text of a search field: the input of this request, else the preselection, else the remembered value, else
+     * the default. The session is only written when the value changes.
+     *
+     * @param ?string $preselected A value the page chooses for this request (e.g. from its URL, `?status=open`):
+     *     remembered like input, so a later request of the form on another URL keeps it; the input of the request
+     *     wins. A preselection passed as `default` is not remembered (defaults never are)
      */
-    public function checkString(string $fieldName, string $default = ''): string
+    public function checkString(string $fieldName, string $default = '', ?string $preselected = null): string
     {
         $storedValue = $this->readStoredString(field: $fieldName);
         $value = $this->isSearchRequested() ? $default : $storedValue ?? $default;
+        if ($preselected !== null) {
+            $value = $preselected;
+        }
         $userInput = $this->readString(fieldName: $fieldName);
         if ($userInput !== null) {
             $value = $userInput;
         }
-        $this->storeIfChanged(field: $fieldName, value: $value, storedValue: $storedValue ?? $default);
+        $this->storeValue(
+            field: $fieldName,
+            value: $value,
+            storedValue: $storedValue,
+            default: $default,
+            isPreselected: $preselected !== null,
+        );
 
         return $value;
     }
@@ -108,13 +121,20 @@ final class SearchState
      * A filter with one of the keys of `FormOptions`: the input of this request if it is an option or `''`, else the
      * remembered key, else the default. The keys stay strings, `''` means no filter (the empty option of the field,
      * e.g. `individualEmptyValueLabel`, which is not part of the options).
+     *
+     * @param ?string $preselected See `checkString()`; ignored if it is not an option or `''`
      */
-    public function checkOptionsFilter(FormOptions $formOptions, string $fieldName, string $default = ''): string
-    {
+    public function checkOptionsFilter(
+        FormOptions $formOptions,
+        string $fieldName,
+        string $default = '',
+        ?string $preselected = null,
+    ): string {
         return $this->checkKnownKey(
             isKnown: static fn(string $key): bool => $key === '' || $formOptions->exists(key: $key),
             fieldName: $fieldName,
             default: $default,
+            preselected: $preselected,
         );
     }
 
@@ -122,14 +142,21 @@ final class SearchState
      * Like `checkOptionsFilter()` for options with integer keys (`FormOptions::addIntItem()`): `null` means no
      * filter.
      *
+     * @param ?int $preselected See `checkString()`; ignored if it is not an option
+     *
      * @throws UnexpectedValueException If the options have a key that is not an integer.
      */
-    public function checkIntOptionsFilter(FormOptions $formOptions, string $fieldName, ?int $default = null): ?int
-    {
+    public function checkIntOptionsFilter(
+        FormOptions $formOptions,
+        string $fieldName,
+        ?int $default = null,
+        ?int $preselected = null,
+    ): ?int {
         $key = $this->checkOptionsFilter(
             formOptions: $formOptions,
             fieldName: $fieldName,
             default: $default === null ? '' : (string) $default,
+            preselected: $preselected === null ? null : (string) $preselected,
         );
 
         return $key === '' ? null : SearchState::keyToInt(key: $key, fieldName: $fieldName);
@@ -218,17 +245,45 @@ final class SearchState
     /**
      * @param Closure(string): bool $isKnown
      */
-    private function checkKnownKey(Closure $isKnown, string $fieldName, string $default): string
+    private function checkKnownKey(Closure $isKnown, string $fieldName, string $default, ?string $preselected): string
     {
         $storedValue = $this->readStoredString(field: $fieldName);
         $value = $this->isSearchRequested() ? $default : $storedValue ?? $default;
+        $isPreselected = $preselected !== null && $isKnown($preselected);
+        if ($isPreselected) {
+            $value = $preselected;
+        }
         $userInput = $this->readString(fieldName: $fieldName);
         if ($userInput !== null && $isKnown($userInput)) {
             $value = $userInput;
         }
-        $this->storeIfChanged(field: $fieldName, value: $value, storedValue: $storedValue ?? $default);
+        $this->storeValue(
+            field: $fieldName,
+            value: $value,
+            storedValue: $storedValue,
+            default: $default,
+            isPreselected: $isPreselected,
+        );
 
         return $value;
+    }
+
+    /**
+     * A preselected value is stored even if it equals the default (the next request may have another default).
+     */
+    private function storeValue(
+        string $field,
+        string $value,
+        ?string $storedValue,
+        string $default,
+        bool $isPreselected,
+    ): void {
+        if ($isPreselected && $storedValue === null) {
+            $this->store(field: $field, value: $value);
+
+            return;
+        }
+        $this->storeIfChanged(field: $field, value: $value, storedValue: $storedValue ?? $default);
     }
 
     /**

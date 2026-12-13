@@ -159,6 +159,40 @@ final class SearchStateSessionTest extends TestCase
         $this->assertSame('active', $this->helper()->checkString(fieldName: 'status', default: 'all'));
     }
 
+    public function testPreselectionIsRememberedEvenIfItEqualsTheDefault(): void
+    {
+        // The page /list.html?status=open preselects "open"; the form then posts to another URL without it
+        $first = $this->helper()->checkString(fieldName: 'status', default: 'open', preselected: 'open');
+
+        $this->assertSame('open', $first);
+        $this->assertSame('open', $this->helper()->checkString(fieldName: 'status', default: 'all'));
+    }
+
+    public function testInputWinsOverThePreselection(): void
+    {
+        $value = $this->helper(post: ['status' => 'blocked'])->checkString(fieldName: 'status', preselected: 'open');
+
+        $this->assertSame('blocked', $value);
+        $this->assertSame('blocked', $this->helper()->checkString(fieldName: 'status'));
+    }
+
+    public function testPreselectionReplacesTheRememberedValue(): void
+    {
+        $this->helper(post: ['status' => 'blocked'])->checkString(fieldName: 'status');
+
+        $this->assertSame('open', $this->helper()->checkString(fieldName: 'status', preselected: 'open'));
+        $this->assertSame('open', $this->helper()->checkString(fieldName: 'status'));
+    }
+
+    public function testFilterPreselectionIsRememberedAndAnUnknownOneIgnored(): void
+    {
+        $options = SearchStateSessionTest::options(items: ['1' => 'A', '2' => 'B']);
+
+        $this->assertSame(2, $this->helper()->checkIntOptionsFilter(formOptions: $options, fieldName: 'level', default: 2, preselected: 2));
+        $this->assertSame(2, $this->helper()->checkIntOptionsFilter(formOptions: $options, fieldName: 'level'));
+        $this->assertSame(2, $this->helper()->checkIntOptionsFilter(formOptions: $options, fieldName: 'level', preselected: 9));
+    }
+
     public function testNewInputReplacesTheRememberedValue(): void
     {
         $this->helper(post: ['status' => 'active'])->checkString(fieldName: 'status');

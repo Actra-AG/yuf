@@ -107,8 +107,8 @@ without globals (see [testing.md](testing.md)).
 
 A CLI script has no request and no `DOCUMENT_ROOT`, so `App` and `Core` do not run there. `CliApp` gives the script
 the services of `App` from the same `.env.php`: `getLogger()` (a `FileLogger` whose entries name the script),
-`getSmtpMailer()`, `getRateLimiter()`, `withRepositories()` / `getRepositories()` and `withLanguage()` /
-`getLanguages()`, in the same directories as the web requests. `App` and `CliApp` both implement
+`getSmtpMailer()`, `getRateLimiter()`, `withRepositories()` / `getRepositories()`, `withLanguage()` /
+`getLanguages()` and `getEnvironmentSettings()` (own keys of `.env.php`), in the same directories as the web requests. `App` and `CliApp` both implement
 `AppServiceProvider`: a factory of the project or a library that takes it (e.g. `ActraBackend::fromApp()` of
 actra/backend) sets the project up the same way in `public/index.php` and in the script.
 
@@ -226,6 +226,9 @@ Own keys of a project (flat, e.g. `'mailer.hostname'`) are read from `$core->env
 `'mailer.encryption' => 'starttls'` for `SmtpEncryptionEnum`); `has()` tells if a key exists. A missing key, a wrong
 type or an unknown enum value throws an `UnexpectedValueException`. Pass the values to your own settings class instead of reading them statically.
 
+`.env.php` is PHP code and cached by the opcache: with `opcache.validate_timestamps=0` (production) or a long
+`opcache.revalidate_freq`, a change takes effect only after a reload of PHP-FPM (DDEV: `ddev restart`).
+
 ## Host and client IP address
 
 - The host of a request (`HttpRequest::getHost()`, the `Host` header) is sent by the client and only trustworthy after
@@ -334,7 +337,7 @@ By default, new issues are mailed with PHP's `mail()`. To send them with `SmtpMa
 (see [mail.md](mail.md)), pass a mailer and a sender address:
 
 ```php
-$app->withFileLogger(mailer: $mailer, mailSenderAddress: 'noreply@example.com');
+$app = $app->withFileLogger(mailer: $mailer, mailSenderAddress: 'noreply@example.com');
 ```
 
 The mail contains the ticket file name, the issue and the request description. If the mailer fails (SMTP server or

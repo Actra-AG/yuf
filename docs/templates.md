@@ -28,7 +28,8 @@ compiled code).
 
 `if` compares explicitly: `against="null"` is true for `null`, `''`, `[]`, `false` and `0`; `against="true"` / `"false"`
 test the truthiness; any other `against` is compared as string with strings, numbers and `Stringable` values;
-`gt`/`ge`/`lt`/`le` need numbers and throw a `TemplateException` otherwise.
+`gt`/`ge`/`lt`/`le` need numbers (`addInt()`, `addFloat()` of `HtmlDataObject` and `HtmlReplacementCollection`;
+numeric strings count as numbers) and throw a `TemplateException` otherwise.
 
 ```html
 <tst:if compare="user.isAdmin" operator="eq" against="true">

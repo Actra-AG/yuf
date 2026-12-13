@@ -483,7 +483,7 @@ final class FileFieldMarkupTest extends TestCase
         );
     }
 
-    public function testFieldWithFilesAndErrorEqualsV332(): void
+    public function testFieldWithFilesAndErrorRenderedAloneRefersToNoErrorElement(): void
     {
         $field = $this->createFieldWithTwoFiles(maxFileUploadCount: 3);
         $field->addError(errorMessage: HtmlText::fromText(text: 'Boom'));
@@ -496,8 +496,7 @@ final class FileFieldMarkupTest extends TestCase
             . '<span>&lt;b&gt;second&lt;/b&gt;.pdf</span> <button type="submit" name="file_removeAttachment" '
             . 'value="92711c2008e55b0066ef9f6fd5ff97c453af6d9f684fa612081597b204458156">löschen</button>'
             . '</li></ul>'
-            . '<input type="file" name="file[]" id="file" accept=".txt" aria-invalid="true" '
-            . 'aria-describedby="file-error">'
+            . '<input type="file" name="file[]" id="file" accept=".txt" aria-invalid="true">'
             . '<input type="hidden" name="file_UID" value="file__0123456789abcdef0123456789abcdef"></div>',
             FileFieldMarkupTest::withTestPointer(field: $field),
         );

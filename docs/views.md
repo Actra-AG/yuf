@@ -76,8 +76,12 @@ the project, set once in the front controller. Views need no constructor for the
 
 ```php
 // public/index.php
-App::fromEnvironment(…)
-    ->withProjectContext(projectContext: new ProjectContext(mailer: $app->getSmtpMailer(), …))
+$app = App::fromEnvironment(…)->withRepositories();
+$app = $app->withProjectContext(projectContext: new ProjectContext(
+    mailer: $app->getSmtpMailer(),
+    debug: $app->core->environmentSettings->debug,
+    apiUrl: $app->core->environmentSettings->getString(key: 'api.url'), // an own key of .env.php
+));
 
 // the base view of the project narrows the type once
 #[Override]
@@ -137,8 +141,8 @@ new RouteCollection(routes: [...], loginTarget: LoginTarget::local(path: '/de/lo
 ```
 
 A `GET` request of an HTML page whose view threw the exception with `isNotLoggedIn` is answered with a redirect (303)
-to `<login path>?returnTo=<requested URI, URL-encoded>`. A user without the right, a POST or JSON request and the login
-page itself still get the 401 (no lost form data, no loop); without a login target nothing changes.
+to `<login path>?returnTo=<requested URI, URL-encoded>`. A user without the right, a POST or JSON request, a file route
+(`withFileRoute()`, e.g. a download) and the login page itself still get the 401 (no lost form data, no loop); without a login target nothing changes.
 `LoginTarget::local()` throws for anything but a local path (`/…`, no host, no `//`).
 
 After the login, the login page redirects to `LoginRedirect::findReturnPath(httpRequest: $httpRequest)`: the validated
@@ -273,6 +277,8 @@ then has one URL (no duplicate content), without a redirect in the view. Routes 
 
 ## Responses and caching
 
+- A view redirects with `$this->redirectAndExit(uri: '/done.html')` (303; `httpStatusCode:`, `sameSiteLax:`): it
+  sends through the response sender of the context, so tests record the redirect instead of ending the process.
 - Generated content (HTML, JSON, text) is sent with `Cache-Control: private, no-store`: it may contain personal data
   and CSRF tokens, so neither browsers nor proxies store it.
 - A page that only depends on data with a known version calls `respondNotModifiedIfUnchanged(dataVersion: …)` first

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace actra\yuf;
 
 use actra\yuf\clock\Clock;
+use actra\yuf\core\EnvironmentSettings;
 use actra\yuf\core\LanguageCollection;
 use actra\yuf\core\Logger;
 use actra\yuf\db\Repositories;
@@ -28,6 +29,9 @@ interface AppServiceProvider
 {
     /** The clock of the logger, the mailer, the rate limiter and the repositories, also for the project's own classes */
     public Clock $clock { get; }
+
+    /** The settings of `.env.php`, also the own keys of the project (`getString()`, `getInt()`, …) */
+    public function getEnvironmentSettings(): EnvironmentSettings;
 
     /** The languages of the application (`App`: added to this collection when it runs) */
     public function getLanguages(): LanguageCollection;

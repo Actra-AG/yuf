@@ -13,6 +13,7 @@ use actra\yuf\clock\Clock;
 use actra\yuf\clock\SystemClock;
 use actra\yuf\core\AppServices;
 use actra\yuf\core\ContentType;
+use actra\yuf\core\EnvironmentSettings;
 use actra\yuf\core\HostPolicy;
 use actra\yuf\core\HtmlFileExtensionEnum;
 use actra\yuf\core\HttpResponse;
@@ -168,6 +169,13 @@ final readonly class App implements AppServiceProvider
         }
 
         return clone($this, ['languages' => [...$this->languages, new Language(code: $code, locale: $locale)]]);
+    }
+
+    /** `$core->environmentSettings` */
+    #[Override]
+    public function getEnvironmentSettings(): EnvironmentSettings
+    {
+        return $this->core->environmentSettings;
     }
 
     /**

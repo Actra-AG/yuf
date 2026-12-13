@@ -31,6 +31,20 @@ final class HtmlDataObjectTest extends TestCase
         $this->assertSame('&lt;b&gt;&quot;x&quot; &amp; &#039;y&#039;&lt;/b&gt;', $object->toTemplateData()->name);
     }
 
+    public function testNumbersStayNumbers(): void
+    {
+        $object = new HtmlDataObject();
+        $object->addInt(propertyName: 'count', int: 3);
+        $object->addFloat(propertyName: 'share', float: 0.5);
+        $object->addInt(propertyName: 'none', int: null);
+
+        $data = $object->toTemplateData();
+
+        $this->assertSame(3, $data->count);
+        $this->assertSame(0.5, $data->share);
+        $this->assertNull($data->none);
+    }
+
     public function testNullTextStaysNull(): void
     {
         $object = new HtmlDataObject();
