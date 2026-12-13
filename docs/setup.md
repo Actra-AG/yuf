@@ -103,6 +103,61 @@ allowed host (see [Host and client IP address](#host-and-client-ip-address); an 
 redirect). Tests build `Core`
 without globals (see [testing.md](testing.md)).
 
+## CLI scripts and cron jobs
+
+A CLI script has no request and no `DOCUMENT_ROOT`, so `App` and `Core` do not run there. `CliApp` gives the script
+the services of `App` from the same `.env.php`: `getLogger()` (a `FileLogger` whose entries name the script),
+`getSmtpMailer()`, `getRateLimiter()`, `withRepositories()` / `getRepositories()` and `withLanguage()` /
+`getLanguages()`, in the same directories as the web requests. `App` and `CliApp` both implement
+`AppServiceProvider`: a factory of the project or a library that takes it (e.g. `ActraBackend::fromApp()` of
+actra/backend) sets the project up the same way in `public/index.php` and in the script.
+
+```php
+<?php
+
+// bin/cleanup.php, outside the public directory; run daily by cron: php bin/cleanup.php
+
+declare(strict_types=1);
+
+use actra\yuf\CliApp;
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$cliApp = CliApp::fromEnvironment(
+    envFilePath: __DIR__ . '/../.env.php',
+    baseDirectory: __DIR__ . '/../',
+    // The logger mails new issues with the SMTP mailer (mailer.* of .env.php) from an address of the project's
+    // domain; null: PHP's mail() from error@<host name of the server>, which spam filters often reject
+    logMailSenderAddress: 'noreply@example.com',
+)
+    ->withLanguage(code: 'en', locale: 'en_GB') // The languages of public/index.php
+    ->withRepositories(); // db.main.* of .env.php
+
+// The work of the script
+$deleted = $cliApp->getRepositories()->db(name: 'main')->execute(
+    sql: 'DELETE FROM project_log WHERE created < ?',
+    parameters: [$cliApp->clock->now()->modify(modifier: '-90 days')->format(format: 'Y-m-d')],
+)->rowCount();
+if ($deleted > 0) {
+    // Cron mails every output (Plesk: to the MAILTO of the task): print only what someone should read
+    echo 'Deleted ' . $deleted . ' entries' . PHP_EOL;
+}
+```
+
+Run the script as the user of the web requests (PHP-FPM; on Plesk the system user of the subscription), never as root:
+files that root creates in `app/cache/` and `app/logs/` cannot be written by the web anymore, and the rate limiter of
+the login then refuses every login.
+
+`CliApp::fromEnvironment()` throws outside the CLI, sets `error_reporting()` and the time zone and registers the error
+handler like `Core`. An uncaught exception is logged like in a web request (ticket in the log directory, mail to `logEmailRecipient`)
+and ends the script with exit code 1 and one line with its class on stderr: cron mails the output, and PHP's fatal
+error would put the trace with its arguments (SQL parameters, email addresses) into that mail. The SMTP mailer names the server by the reverse DNS of `gethostbyname(gethostname())`; pass
+`serverAddress:` if that is not the public address of the server. Tests use `CliApp::fromSettings()` (no globals).
+
 ## Languages
 
 The texts of a page are in language files of its view group: `app/view/<viewGroup>/language/<code>/global.lang.php`

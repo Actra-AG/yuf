@@ -455,6 +455,27 @@ final class FileLoggerTest extends TestCase
         $this->assertStringStartsWith('From: error@', $call['headers']);
     }
 
+    public function testEntryOfACliScriptNamesTheScript(): void
+    {
+        $logger = new FileLogger(
+            logEmailRecipient: '',
+            logDirectory: $this->logDirectory,
+            httpRequest: null,
+            mailer: null,
+            clock: new FixedClock(now: new DateTimeImmutable(datetime: '2026-03-04 05:06:07 UTC')),
+        );
+
+        $logger->logMessage(message: 'cron failed');
+
+        $ticket = file_get_contents(
+            filename: $this->logDirectory . 'ticket_' . hash(algo: 'sha256', data: 'cron failed') . '.txt',
+        );
+        $this->assertIsString($ticket);
+        $this->assertStringContainsString('cron failed', $ticket);
+        $this->assertStringContainsString('Request: CLI ', $ticket);
+        $this->assertStringNotContainsString('Cookie names', $ticket);
+    }
+
     public function testKnownIssueIsNotMailedWithMailFunction(): void
     {
         $mailFunction = new RecordingMailFunction();

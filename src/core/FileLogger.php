@@ -25,7 +25,7 @@ use Throwable;
  * Writes every issue into a ticket file of the log directory (`ticket_<hash>.txt`, one file per distinct issue) and
  * mails a new issue (or one that was not seen for 24 hours) to the log recipient: with PHP's `mail()`, or with the
  * given mailer (`SmtpMailer`, `GraphMailer`) and `mail()` as fallback. The entry describes the request without secrets
- * (see `RequestLogFormatter`).
+ * (see `RequestLogFormatter`), or the script in the CLI.
  */
 final class FileLogger implements Logger
 {
@@ -39,6 +39,8 @@ final class FileLogger implements Logger
 
     /**
      * @param string $logEmailRecipient Mail address of the new issues, empty for no mails
+     * @param ?HttpRequest $httpRequest The request the entries describe; `null` in the CLI (`CliApp`): the entries name
+     *     the script, the mails come from the host name of the server
      * @param int $maxLogSize Size in bytes at which a ticket file is moved to `<file>.<number>`, 0 for no limit
      * @param ?AbstractMailer $mailer Sends the mails of new issues instead of `mail()` (`null`: `mail()` only). If it
      *     fails, the failure is noted in the ticket file and the issue is mailed with `mail()`, so the notification
@@ -56,7 +58,7 @@ final class FileLogger implements Logger
     public function __construct(
         private readonly string $logEmailRecipient,
         string $logDirectory,
-        private readonly HttpRequest $httpRequest,
+        private readonly ?HttpRequest $httpRequest,
         private readonly ?AbstractMailer $mailer,
         private readonly Clock $clock,
         private readonly int $maxLogSize = FileLogger::DEFAULT_MAX_LOG_SIZE,
@@ -131,7 +133,9 @@ final class FileLogger implements Logger
         $ticketFile = 'ticket_' . $hash . '.txt';
         $ticketFullPath = $this->logDirectory . $ticketFile;
         $isNewIssue = $this->isNewIssue(ticketFullPath: $ticketFullPath);
-        $requestDescription = $this->requestLogFormatter->format(httpRequest: $this->httpRequest);
+        $requestDescription = $this->httpRequest === null
+            ? $this->requestLogFormatter->formatCli(scriptPath: $this->readScriptPath())
+            : $this->requestLogFormatter->format(httpRequest: $this->httpRequest);
         $this->writeMessage(
             message: $message . FileLogger::DOUBLE_NEW_LINE . $requestDescription,
             filenameFullPath: $ticketFullPath,
@@ -289,8 +293,19 @@ final class FileLogger implements Logger
 
     private function getMailDomain(): string
     {
+        if ($this->httpRequest === null) {
+            $hostName = gethostname();
+
+            return $hostName === false ? 'localhost' : $hostName;
+        }
         $serverName = $this->httpRequest->getServerName();
 
         return $serverName === '' ? $this->httpRequest->getHost() : $serverName;
+    }
+
+    private function readScriptPath(): string
+    {
+        // The first included file is the script that PHP runs
+        return get_included_files()[0] ?? '';
     }
 }

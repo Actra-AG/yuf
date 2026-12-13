@@ -17,6 +17,7 @@ use actra\yuf\core\HostPolicy;
 use actra\yuf\core\HtmlFileExtensionEnum;
 use actra\yuf\core\HttpResponse;
 use actra\yuf\core\Language;
+use actra\yuf\core\LanguageCollection;
 use actra\yuf\core\LanguageSwitch;
 use actra\yuf\core\Logger;
 use actra\yuf\core\LoginRedirect;
@@ -30,7 +31,6 @@ use actra\yuf\db\Repositories;
 use actra\yuf\exception\ExceptionHandler;
 use actra\yuf\layout\NavigationItemCollection;
 use actra\yuf\mailer\AbstractMailer;
-use actra\yuf\mailer\SmtpEncryptionEnum;
 use actra\yuf\mailer\SmtpMailer;
 use actra\yuf\security\CspPolicySettings;
 use actra\yuf\security\RateLimiter;
@@ -41,6 +41,7 @@ use actra\yuf\template\tag\TemplateTag;
 use Closure;
 use InvalidArgumentException;
 use LogicException;
+use Override;
 use RuntimeException;
 use UnexpectedValueException;
 
@@ -58,7 +59,7 @@ use UnexpectedValueException;
  *
  * Every `with…` method returns a changed copy. All copies share the same `Core`, so prepare only one of them.
  */
-final readonly class App
+final readonly class App implements AppServiceProvider
 {
     /**
      * @param list<Language> $languages
@@ -69,6 +70,7 @@ final readonly class App
     private function __construct(
         public Core $core,
         private string $viewClassPrefix,
+        #[Override]
         public Clock $clock,
         private AppServices $services,
         private array $languages = [],
@@ -166,6 +168,16 @@ final readonly class App
         }
 
         return clone($this, ['languages' => [...$this->languages, new Language(code: $code, locale: $locale)]]);
+    }
+
+    /**
+     * The languages of `Core` (`$core->availableLanguages`): `prepare()` adds those of `withLanguage()`, so a service
+     * created before (e.g. `ActraBackend::fromApp()`) sees them when the request runs.
+     */
+    #[Override]
+    public function getLanguages(): LanguageCollection
+    {
+        return $this->core->availableLanguages;
     }
 
     /**
@@ -582,6 +594,7 @@ final readonly class App
      * so they log into the same tickets. Without one, the default `FileLogger` with the clock of the App, created on
      * the first call and the same for all copies of this App.
      */
+    #[Override]
     public function getLogger(): Logger
     {
         return $this->logger ?? ($this->services->defaultLogger ??= $this->core->createFileLogger(clock: $this->clock));
@@ -622,6 +635,7 @@ final readonly class App
      * @throws UnexpectedValueException if a key is missing, has the wrong type or an unknown encryption
      * @throws InvalidArgumentException for `none` with a user name and a server on another host
      */
+    #[Override]
     public function getSmtpMailer(?Clock $clock = null): SmtpMailer
     {
         if ($clock === null || $clock === $this->clock) {
@@ -633,17 +647,11 @@ final readonly class App
 
     private function createSmtpMailer(Clock $clock): SmtpMailer
     {
-        $environment = $this->core->environmentSettings;
-
-        return new SmtpMailer(
+        return AppServices::createSmtpMailer(
+            environmentSettings: $this->core->environmentSettings,
             serverAddress: $this->core->httpRequest->getServerAddress(),
-            hostName: $environment->getString(key: 'mailer.hostname'),
-            smtpUserName: $environment->getString(key: 'mailer.username'),
-            smtpPassword: $environment->getString(key: 'mailer.password'),
             serverNameCache: $this->core->fileCache,
             clock: $clock,
-            encryption: $environment->getEnum(key: 'mailer.encryption', enumClass: SmtpEncryptionEnum::class),
-            port: $environment->getInt(key: 'mailer.port'),
         );
     }
 
@@ -660,6 +668,7 @@ final readonly class App
      * @throws UnexpectedValueException if `rateLimit.secret` is missing or no string
      * @throws InvalidArgumentException if the secret is shorter than 32 bytes
      */
+    #[Override]
     public function getRateLimiter(?Clock $clock = null): RateLimiter
     {
         if ($clock === null || $clock === $this->clock) {
@@ -671,9 +680,9 @@ final readonly class App
 
     private function createRateLimiter(Clock $clock): RateLimiter
     {
-        return new RateLimiter(
-            directory: $this->core->cacheDirectory . 'rateLimit',
-            secret: $this->core->environmentSettings->getString(key: 'rateLimit.secret'),
+        return AppServices::createRateLimiter(
+            environmentSettings: $this->core->environmentSettings,
+            cacheDirectory: $this->core->cacheDirectory,
             clock: $clock,
         );
     }
@@ -684,6 +693,7 @@ final readonly class App
      *
      * @throws LogicException if `withRepositories()` was not called
      */
+    #[Override]
     public function getRepositories(): Repositories
     {
         return $this->repositories ?? throw new LogicException(

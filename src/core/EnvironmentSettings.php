@@ -57,6 +57,31 @@ final readonly class EnvironmentSettings
     }
 
     /**
+     * Reads the environment file (`.env.php`, returns an array; `Core::fromEnvironment()`, `CliApp::fromEnvironment()`).
+     *
+     * @throws UnexpectedValueException if the file does not exist, does not return an array (or was included before),
+     *     or a setting is invalid
+     */
+    public static function fromFile(string $path): EnvironmentSettings
+    {
+        if (!is_file(filename: $path)) {
+            throw new UnexpectedValueException(
+                message: 'The environment file ' . $path . ' does not exist: create it from .env.example.php of'
+                    . ' actra/yuf (see docs/setup.md, "Environment settings").',
+            );
+        }
+        $values = require_once $path;
+        if (!is_array(value: $values)) {
+            throw new UnexpectedValueException(
+                message: 'The environment file ' . $path . ' must return an array of settings, and must not be'
+                    . ' included before.',
+            );
+        }
+
+        return EnvironmentSettings::fromArray(values: $values);
+    }
+
+    /**
      * @param array<array-key, mixed> $values The array of the environment file
      *
      * @throws UnexpectedValueException if a setting is missing, has the wrong type or is invalid

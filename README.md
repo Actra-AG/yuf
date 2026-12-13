@@ -52,8 +52,8 @@ Without routes, `App` serves `app/view/frontend/` at `/`. For special cases use 
 
 See [.env.example.php](.env.example.php), [index.example.php](index.example.php) and the documentation:
 
-- [Setup](docs/setup.md): entry point, environment settings, production (host, client IP, PHP settings, request and
-  upload limits), error log
+- [Setup](docs/setup.md): entry point, CLI scripts and cron jobs, environment settings, production (host, client IP,
+  PHP settings, request and upload limits), error log
 - [Views and requests](docs/views.md): views, request, path variables, JSON endpoints
 - [Session and login](docs/session-and-login.md): session, login, passwords, secret tokens
 - [Templates](docs/templates.md): syntax, escaping, snippets and tables, own tags

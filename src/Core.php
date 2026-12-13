@@ -202,26 +202,26 @@ final class Core
         }
         Core::$isInitialized = true;
         $documentRoot = Core::readDocumentRoot();
-        $resolvedBaseDirectory = Core::createIfNotExists(
+        $resolvedBaseDirectory = DirectoryPathResolver::createIfNotExists(
             path: $baseDirectory,
             documentRoot: $documentRoot,
             baseDirectory: '',
             appDirectory: '',
         );
-        $resolvedAppDirectory = Core::createIfNotExists(
+        $resolvedAppDirectory = DirectoryPathResolver::createIfNotExists(
             path: $appDirectory,
             documentRoot: $documentRoot,
             baseDirectory: $resolvedBaseDirectory,
             appDirectory: '',
         );
-        $resolve = static fn(string $path): string => Core::createIfNotExists(
+        $resolve = static fn(string $path): string => DirectoryPathResolver::createIfNotExists(
             path: $path,
             documentRoot: $documentRoot,
             baseDirectory: $resolvedBaseDirectory,
             appDirectory: $resolvedAppDirectory,
         );
         $resolvedCacheDirectory = $resolve(path: $cacheDirectory);
-        $environment = EnvironmentSettings::fromArray(values: Core::loadEnvironmentFile(path: $envFilePath));
+        $environment = EnvironmentSettings::fromFile(path: $envFilePath);
         error_reporting(error_level: $environment->errorReporting);
         date_default_timezone_set(timezoneId: $environment->timeZone);
         $settings = new CoreSettings(
@@ -249,36 +249,12 @@ final class Core
         return new Core(settings: $settings, httpRequest: $httpRequest);
     }
 
-    /**
-     * @return array<array-key, mixed>
-     *
-     * @throws UnexpectedValueException if the file does not exist or does not return an array (or was included
-     *     before)
-     */
-    private static function loadEnvironmentFile(string $path): array
-    {
-        if (!is_file(filename: $path)) {
-            throw new UnexpectedValueException(
-                message: 'The environment file ' . $path . ' does not exist: create it from .env.example.php of'
-                    . ' actra/yuf (see docs/setup.md, "Environment settings").',
-            );
-        }
-        $values = require_once $path;
-        if (!is_array(value: $values)) {
-            throw new UnexpectedValueException(
-                message: 'The environment file ' . $path . ' must return an array of settings, and must not be'
-                    . ' included before Core.',
-            );
-        }
-
-        return $values;
-    }
-
     private static function readDocumentRoot(): string
     {
         if (!array_key_exists(key: 'DOCUMENT_ROOT', array: $_SERVER) || !is_string(value: $_SERVER['DOCUMENT_ROOT'])) {
             throw new UnexpectedValueException(
-                message: 'The server variable DOCUMENT_ROOT is not set: Core runs in a web request only.',
+                message: 'The server variable DOCUMENT_ROOT is not set: Core runs in a web request only (CLI scripts'
+                    . ' use CliApp).',
             );
         }
 
@@ -287,28 +263,6 @@ final class Core
             replace: DIRECTORY_SEPARATOR,
             subject: $_SERVER['DOCUMENT_ROOT'] . DIRECTORY_SEPARATOR,
         );
-    }
-
-    /**
-     * @throws RuntimeException if the directory cannot be created
-     */
-    private static function createIfNotExists(
-        string $path,
-        string $documentRoot,
-        string $baseDirectory,
-        string $appDirectory,
-    ): string {
-        $path = DirectoryPathResolver::resolve(
-            path: $path,
-            documentRoot: $documentRoot,
-            baseDirectory: $baseDirectory,
-            appDirectory: $appDirectory,
-        );
-        if (!is_dir(filename: $path) && !Directory::create(path: $path, permissions: 0o750, recursive: true)) {
-            throw new RuntimeException(message: 'Cannot create the directory ' . $path);
-        }
-
-        return $path;
     }
 
     /**

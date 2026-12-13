@@ -69,6 +69,15 @@ final readonly class RequestLogFormatter
         'SCRIPT_NAME',
     ];
 
+    /**
+     * The entry of a CLI script (`FileLogger` without request): its path, never its arguments (they may contain
+     * secrets).
+     */
+    public function formatCli(string $scriptPath): string
+    {
+        return 'Request: CLI ' . $this->singleLine(text: $scriptPath);
+    }
+
     public function format(HttpRequest $httpRequest): string
     {
         $lines = [
