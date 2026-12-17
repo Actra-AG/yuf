@@ -96,7 +96,8 @@ $page->context->session?->getString(key: 'email');                     // the se
 ```
 
 `run()` throws what the view throws (`NotFoundException`, `UnauthorizedException`, …). `createContext()` returns the
-`ViewContext` of a request for code that needs one without running a view (e.g. to read the login of the session).
+`ViewContext` of a request for code that needs one without running a view (e.g. to read the login of the session). For
+a route with another `pathVarSeparator`, pass the same one to the client.
 
 ## Clock
 

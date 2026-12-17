@@ -13,6 +13,7 @@ use actra\yuf\clock\FixedClock;
 use actra\yuf\core\HttpResponse;
 use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\Language;
+use actra\yuf\core\PathVarSeparatorEnum;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\core\ResponseSender;
@@ -133,6 +134,22 @@ final class ViewTestClientTest extends TestCase
         $this->expectException(NotFoundException::class);
 
         $this->runView(fileTitle: 'step1', pathVars: ['2']);
+    }
+
+    public function testTheAddressHasTheSeparatorOfTheRoute(): void
+    {
+        $createPath = fn(PathVarSeparatorEnum $separator): string => new ViewTestClient(
+            viewDirectory: '/tmp/view/',
+            viewGroup: 'frontend',
+            templateBaseDirectory: '/tmp/',
+            cacheDirectory: sys_get_temp_dir() . '/yuf-view-test-client/',
+            clock: new FixedClock(now: new DateTimeImmutable(datetime: '2026-12-17 12:00:00')),
+            pathVarSeparator: $separator,
+        )->createContext(fileTitle: 'news-archive', pathVars: ['2026', 'a'])->httpRequest->getPath();
+
+        $this->assertSame('/news-archive-2026-a.html', $createPath(PathVarSeparatorEnum::HYPHEN));
+        $this->assertSame('/news-archive_2026_a.html', $createPath(PathVarSeparatorEnum::UNDERSCORE));
+        $this->assertSame('/news-archive~2026~a.html', $createPath(PathVarSeparatorEnum::TILDE));
     }
 
     public function testHtmlDocumentOfASentResponseThrows(): void

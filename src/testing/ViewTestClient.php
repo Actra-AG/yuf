@@ -23,6 +23,7 @@ use actra\yuf\core\Language;
 use actra\yuf\core\LanguageCollection;
 use actra\yuf\core\LocaleHandler;
 use actra\yuf\core\PathVars;
+use actra\yuf\core\PathVarSeparatorEnum;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\core\ResolvedRoute;
@@ -76,6 +77,8 @@ final class ViewTestClient
      * @param ?Repositories $repositories The repositories of the views (`BaseView::repositories()`), e.g. a test class
      *     that extends `Repositories` with an SQLite database (`createDb()`); `null`: none
      * @param ?object $projectContext The project context of the views (`BaseView::projectContext()`); `null`: none
+     * @param PathVarSeparatorEnum $pathVarSeparator The separator of the route (`Route::$pathVarSeparator`), for the
+     *     address of a request with path variables
      */
     public function __construct(
         private readonly string $viewDirectory,
@@ -94,6 +97,7 @@ final class ViewTestClient
         private readonly MailDomainResolver $mailDomainResolver = new AcceptingMailDomainResolver(),
         private readonly ?Repositories $repositories = null,
         private readonly ?object $projectContext = null,
+        private readonly PathVarSeparatorEnum $pathVarSeparator = PathVarSeparatorEnum::HYPHEN,
     ) {
         $this->session = new Session(storage: new ArraySessionStorage());
         $this->documentRoot = $documentRoot ?? $templateBaseDirectory;
@@ -161,7 +165,7 @@ final class ViewTestClient
             }
         };
         $fileName = HtmlFileExtensionEnum::HTML->createFileName(
-            fileTitle: implode(separator: '-', array: [$fileTitle, ...$pathVars]),
+            fileTitle: implode(separator: $this->pathVarSeparator->value, array: [$fileTitle, ...$pathVars]),
         );
         try {
             $contentHandler->processRequest(
@@ -281,7 +285,7 @@ final class ViewTestClient
         $queryString = http_build_query(data: $query, encoding_type: PHP_QUERY_RFC3986);
         $path = $this->routePath . ($fileGroup === null ? '' : $fileGroup . '/')
             . HtmlFileExtensionEnum::HTML->createFileName(
-                fileTitle: implode(separator: '-', array: [$fileTitle, ...$pathVars]),
+                fileTitle: implode(separator: $this->pathVarSeparator->value, array: [$fileTitle, ...$pathVars]),
             );
 
         return new HttpRequest(
@@ -312,6 +316,7 @@ final class ViewTestClient
             language: $this->language,
             acceptedExtension: HtmlFileExtensionEnum::HTML->value,
             viewFactory: $viewFactory,
+            pathVarSeparator: $this->pathVarSeparator,
         );
     }
 
