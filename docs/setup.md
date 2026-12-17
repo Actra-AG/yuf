@@ -32,13 +32,17 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
     (`redirectDefaultFileName: false` serves both).
   - `fileExtension: HtmlFileExtensionEnum::NONE` serves paths without extension (`/about`), e.g. to keep the URLs of a
     site taken over from another system; `.html` is then a 404. Prefer the default `.html`.
-  - A `-` in the file name always separates path variables ([views.md](views.md#path-variables)): `/about-us` is the
-    page `about` with the variable `us`, so a view must allow it (`MAX_ALLOWED_PATH_VARS`) or the request is a 404.
+  - A `-` in the file name separates path variables ([views.md](views.md#path-variables)): `/about-us` is the page
+    `about` with the variable `us`, so a view must allow it (`MAX_ALLOWED_PATH_VARS`) or the request is a 404. For
+    pages with a hyphen in their name: `hyphenatedFileTitles:` ([views.md](views.md#hyphens-in-page-names)) or another
+    `pathVarSeparator:` ([views.md](views.md#another-separator)).
 - `requiresLogin:` (required, all three route methods): `true` checks before every view of the route that a user is
   logged in (`AuthSession::isLoggedIn()`); a visitor without login gets the login page (`withLoginTarget()`) or 401,
   so a page of a backend cannot be left open by a view that forgot its rights. The login page itself is exempt, other
   pages with `publicFileTitles: ['passwordReset']`. `false`: a public route. The views still check their
   `requiredAccessRights`.
+- `requiresView: true` (`withHtmlRoute()`): a page without view is a 404 instead of its template without view; for every
+  route whose views check access ([views.md](views.md#pages-without-view)).
 - `withFileRoute()`: CSV, PDF, JSON and other files, only with the extension of the content type.
 - `withJsonRoute()`: JSON at paths without extension (`/api/v1/domains`: REST API, webhooks, cron calls); a path with
   extension is a 404.

@@ -14,17 +14,20 @@ use actra\yuf\clock\FixedClock;
 use actra\yuf\Core;
 use actra\yuf\core\BaseView;
 use actra\yuf\core\ContentType;
+use actra\yuf\core\ExistingContentFiles;
 use actra\yuf\core\FileLogger;
 use actra\yuf\core\HtmlFileExtensionEnum;
 use actra\yuf\core\HttpResponse;
 use actra\yuf\core\HttpStatusCodeEnum;
 use actra\yuf\core\Language;
 use actra\yuf\core\LocaleHandler;
+use actra\yuf\core\PathVarSeparatorEnum;
 use actra\yuf\core\RecordingResponseSender;
 use actra\yuf\core\RequestMethodEnum;
 use actra\yuf\core\ResponseSender;
 use actra\yuf\core\Route;
 use actra\yuf\core\ViewContext;
+use actra\yuf\core\ViewFactory;
 use actra\yuf\core\ViewMap;
 use actra\yuf\db\Repositories;
 use actra\yuf\exception\ExceptionHandler;
@@ -47,6 +50,7 @@ use actra\yuf\tests\Double\core\TestView;
 use actra\yuf\tests\Double\db\SqliteRepositories;
 use actra\yuf\tests\Double\session\NonStartingSessionHandler;
 use actra\yuf\tests\Double\template\NamedTag;
+use actra\yuf\tests\Double\view\frontend\php\sample;
 use ArrayObject;
 use Closure;
 use DateTimeImmutable;
@@ -200,6 +204,129 @@ final class AppTest extends TestCase
     {
         $this->expectException(LogicException::class);
         $this->createApp()->getRepositories();
+    }
+
+    public function testHtmlRouteServesAContentFileWithHyphensInItsName(): void
+    {
+        $app = $this->createApp(uri: '/about-us.html');
+        file_put_contents(filename: $app->core->viewDirectory . 'frontend/html/about-us.html', data: '<p>About us</p>');
+
+        $httpResponse = $app->withHtmlRoute(
+            path: '/',
+            viewGroup: 'frontend',
+            requiresLogin: false,
+            hyphenatedFileTitles: new ExistingContentFiles(),
+        )->prepare();
+
+        $this->assertSame('<p>About us</p>', $httpResponse->getContentString());
+    }
+
+    private function prepareMemberPage(
+        string $uri,
+        PathVarSeparatorEnum $separator = PathVarSeparatorEnum::TILDE,
+        bool $requiresView = false,
+        ?ViewFactory $viewFactory = null,
+    ): HttpResponse {
+        $app = $this->createApp(uri: $uri);
+        foreach (['report-detail', 'report_detail', 'member-area', 'sample__x'] as $fileTitle) {
+            file_put_contents(
+                filename: $app->core->viewDirectory . 'frontend/html/' . $fileTitle . '.html',
+                data: '<p>Template</p>',
+            );
+        }
+
+        return $app->withHtmlRoute(
+            path: '/',
+            viewGroup: 'frontend',
+            requiresLogin: false,
+            viewFactory: $viewFactory,
+            pathVarSeparator: $separator,
+            requiresView: $requiresView,
+        )->prepare();
+    }
+
+    /**
+     * @return iterable<string, array{string, string, PathVarSeparatorEnum, bool}>
+     */
+    public static function shownPageProvider(): iterable
+    {
+        $tilde = PathVarSeparatorEnum::TILDE;
+        $hyphen = PathVarSeparatorEnum::HYPHEN;
+        yield 'class of a hyphen' => ['/member-area.html', 'member__area', $tilde, false];
+        yield 'class of an underscore' => ['/member_area.html', 'member_area', $tilde, false];
+        yield 'view with requiresView' => ['/member_area.html', 'member_area', $tilde, true];
+        yield 'template without view' => ['/report-detail.html', '<p>Template</p>', $tilde, false];
+        yield 'two underscores by default' => ['/member__area.html', 'member__area', $hyphen, false];
+        yield 'two underscores without view by default' => ['/sample__x.html', '<p>Template</p>', $hyphen, false];
+    }
+
+    #[DataProvider('shownPageProvider')]
+    public function testAPageIsShownWithItsOwnViewOrItsTemplate(
+        string $uri,
+        string $content,
+        PathVarSeparatorEnum $separator,
+        bool $requiresView,
+    ): void {
+        $httpResponse = $this->prepareMemberPage(uri: $uri, separator: $separator, requiresView: $requiresView);
+
+        $this->assertSame($content, $httpResponse->getContentString());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function ambiguousTitleProvider(): iterable
+    {
+        yield 'the class of member-area' => ['/member__area.html'];
+        yield 'underscore before a hyphen' => ['/member_-area.html'];
+        yield 'underscore after a hyphen' => ['/member-_area.html'];
+    }
+
+    #[DataProvider('ambiguousTitleProvider')]
+    public function testATitleThatSharesAViewClassIsNotFound(string $uri): void
+    {
+        $this->expectException(NotFoundException::class);
+
+        $this->prepareMemberPage(uri: $uri);
+    }
+
+    #[DataProvider('pageWithoutViewProvider')]
+    public function testAPageWithoutViewIsNotFoundWithRequiresView(string $uri): void
+    {
+        $this->expectException(NotFoundException::class);
+
+        $this->prepareMemberPage(uri: $uri, requiresView: true);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function pageWithoutViewProvider(): iterable
+    {
+        yield 'hyphen' => ['/report-detail.html'];
+        yield 'underscore' => ['/report_detail.html'];
+    }
+
+    public function testAWrongKeyOfAViewMapIsNotFoundWithRequiresView(): void
+    {
+        $viewMap = new ViewMap()->add(
+            fileTitle: 'report_detail',
+            create: static fn(ViewContext $context): BaseView => new sample(context: $context),
+        );
+
+        $this->expectException(NotFoundException::class);
+
+        $this->prepareMemberPage(uri: '/report-detail.html', requiresView: true, viewFactory: $viewMap);
+    }
+
+    public function testHtmlRouteDoesNotServeAContentFileWithHyphensByDefault(): void
+    {
+        $app = $this->createApp(uri: '/about-us.html');
+        file_put_contents(filename: $app->core->viewDirectory . 'frontend/html/about-us.html', data: '<p>About us</p>');
+
+        $this->expectException(NotFoundException::class);
+
+        $app->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)->prepare();
     }
 
     public function testHtmlRouteAcceptsHtmlFilesOnly(): void

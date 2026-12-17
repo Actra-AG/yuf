@@ -83,9 +83,11 @@ final class RequestHandler
      * Finds the route of the request and everything that depends on it.
      *
      * The file title (the file name before the first "-" and the extension; empty for a route without file name) may
-     * only contain letters, digits and "_", the file group names of letters, digits, "_" and "-" separated by "/" (no
-     * empty names, no "." or ".."): otherwise the request is not found. Both come from the request path and name view
-     * classes, templates and language files.
+     * only contain letters, digits and "_"; with `Route::$hyphenatedFileTitles`, the longest title it knows wins, and
+     * that one may contain "-". With another `Route::$pathVarSeparator`, the title ends before the first separator and
+     * may contain "-" (single ones between names). The file group consists of names of letters, digits, "_" and "-"
+     * separated by "/" (no empty names, no "." or ".."). Otherwise the request is not found. Both come from the request
+     * path and name view classes, templates and language files.
      *
      * @throws NotFoundException if the domain is not allowed, the path is invalid, the file title or the file group
      *                           is not a name, or no route matches
@@ -133,20 +135,35 @@ final class RequestHandler
             $length = $dotPos;
             $fileExtension = substr(string: $fileName, offset: $length + 1);
         }
-        $pathVars = substr(string: $fileName, offset: 0, length: $length)
-                |> (fn($x) => explode(separator: '-', string: $x))
-                |> (fn($x) => str_replace(search: '__DASH__', replace: '-', subject: $x));
         $this->fileName = $fileName;
         if ($route->acceptedExtension !== null && $fileExtension !== $route->acceptedExtension) {
             throw new NotFoundException();
         }
-        // Both name view classes and language files: only names, never a path
-        if (preg_match(pattern: '/^[A-Za-z0-9_]*$/D', subject: $pathVars[0]) !== 1) {
-            throw new NotFoundException();
-        }
+        // The group and the title name view classes and language files: only names, never a path
         if ($fileGroup !== null && preg_match(
             pattern: '/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/D',
             subject: $fileGroup,
+        ) !== 1) {
+            throw new NotFoundException();
+        }
+        $isHyphenSeparator = $route->pathVarSeparator === PathVarSeparatorEnum::HYPHEN;
+        $nameParts = explode(
+            separator: $route->pathVarSeparator->value,
+            string: substr(string: $fileName, offset: 0, length: $length),
+        );
+        $hyphenatedTitle = $this->findHyphenatedTitle(route: $route, fileGroup: $fileGroup, nameParts: $nameParts);
+        // Another separator needs no placeholder: its path variables may contain hyphens
+        $pathVars = $isHyphenSeparator
+            ? str_replace(search: '__DASH__', replace: '-', subject: $nameParts)
+            : $nameParts;
+        if ($hyphenatedTitle !== null) {
+            $pathVars = [
+                $hyphenatedTitle,
+                ...array_slice(array: $pathVars, offset: substr_count(haystack: $hyphenatedTitle, needle: '-') + 1),
+            ];
+        } elseif (preg_match(
+            pattern: $isHyphenSeparator ? '/^[A-Za-z0-9_]*$/D' : '/^(?:[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)?$/D',
+            subject: $pathVars[0],
         ) !== 1) {
             throw new NotFoundException();
         }
@@ -161,6 +178,35 @@ final class RequestHandler
             routeVariables: $pathMatch->routeVariables,
             pathVars: $pathVars,
         );
+    }
+
+    /**
+     * The longest file title with a hyphen that `Route::$hyphenatedFileTitles` knows, `null` for none: the file name
+     * is then split at its first hyphen.
+     *
+     * @param non-empty-list<string> $nameParts The file name without extension, split at the hyphens
+     */
+    private function findHyphenatedTitle(Route $route, ?string $fileGroup, array $nameParts): ?string
+    {
+        if ($route->hyphenatedFileTitles === null) {
+            return null;
+        }
+        $maxCount = min(count(value: $nameParts), HyphenatedFileTitle::MAX_PARTS);
+        for ($count = $maxCount; $count > 1; $count--) {
+            $fileTitle = implode(separator: '-', array: array_slice(array: $nameParts, offset: 0, length: $count));
+            if (
+                HyphenatedFileTitle::isValid(fileTitle: $fileTitle)
+                && $route->hyphenatedFileTitles->hasFileTitle(
+                    route: $route,
+                    fileGroup: $fileGroup,
+                    fileTitle: $fileTitle,
+                )
+            ) {
+                return $fileTitle;
+            }
+        }
+
+        return null;
     }
 
     /**

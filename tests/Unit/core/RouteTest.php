@@ -269,4 +269,18 @@ final class RouteTest extends TestCase
 
         new Route(path: '/', viewDirectory: '/app/view/', requiresLogin: false, publicFileTitles: ['index']);
     }
+
+    public function testRequiresViewWithAViewCallbackThrows(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('has requiresView and a viewCallback');
+
+        new Route(
+            path: '/',
+            viewDirectory: '/app/view/',
+            requiresLogin: false,
+            viewCallback: static fn(): string => '',
+            requiresView: true,
+        );
+    }
 }

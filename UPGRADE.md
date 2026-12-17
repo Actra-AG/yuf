@@ -5,6 +5,18 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v7](docs/upgrade/v7.md), [v6](docs/upgrade/v6.md), [v5](docs/upgrade/v5.md), [v4](docs/upgrade/v4.md),
 [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md), [v0](docs/upgrade/v0.md).
 
+## v12.5.0 (2026-12-17)
+
+- Page names with hyphens (`about-us.html`), opt-in per route: `hyphenatedFileTitles:` of `Route` and
+  `App::withHtmlRoute()` takes `new ExistingContentFiles()`, `new FileTitleList(fileTitles: [...])` or an own
+  `FileTitleLookup`. The longest existing name wins, the rest are path variables; the view class has `__` instead of
+  `-` (`about__us`). Without it, nothing changes. Read `docs/views.md`, "Access to pages with hyphens", first.
+- `pathVarSeparator:` of `Route` and the three route methods of `App` (`PathVarSeparatorEnum`: `HYPHEN`, the default,
+  `UNDERSCORE`, `TILDE`): with another separator than `-`, all page names of the route may contain hyphens
+  (`news-archive_2026.html`). The same notes on access apply.
+- `requiresView: true` of `Route` and `App::withHtmlRoute()`: a page without view is a 404 instead of its content file
+  without view. Recommended for every route whose views check access (`docs/views.md`, "Pages without view").
+
 ## v12.4.0 (2026-12-13)
 
 - `AppServiceProvider::getEnvironmentSettings()` (`App`, `CliApp`): a project factory reads its own `.env.php` keys

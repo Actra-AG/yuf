@@ -9,7 +9,8 @@ By default, the view of a request is the class `<viewClassPrefix>\view\<viewGrou
 The file title (the file name before the first `-` and the extension) and the file group come from the request path.
 `RequestHandler::resolveRoute()` answers with a 404 unless the file title only has letters, digits and `_` (it may be
 empty) and the file group consists of such names separated by `/` (no empty names, no `.`, no `..`). The class name
-and the language files are built from them, so a name with other characters (e.g. `-`) is not found.
+and the language files are built from them, so a name with other characters is not found. Pages with a `-` in their
+name: [Another separator](#another-separator) or [Hyphens in page names](#hyphens-in-page-names).
 
 To pass further dependencies (e.g. a typed project context) to these views, give the `Route` a
 `ClassNameViewFactory` with a `create` closure. yuf still builds the class name and checks that the class exists and
@@ -258,6 +259,83 @@ $page = $this->getPathVarAsInt(nr: 3) ?? 1;       // ?int, null if missing or no
 
 Integers are strict: optional minus and digits only; values outside the integer range are not an integer.
 `$this->context->pathVars` (`PathVars`) also gives `list(): list<string>` (all trimmed values in order) and `count()`.
+
+### Another separator
+
+`pathVarSeparator:` (`Route`, all three route methods of `App`) sets the character between the page name and the path
+variables. Every page name of the route may then contain hyphens, and so may the path variables (no `__DASH__`):
+
+| `PathVarSeparatorEnum` | Example                     | File title     | Path variable 1 |
+|:-----------------------|:----------------------------|:---------------|:----------------|
+| `HYPHEN` (default)     | `news-2026.html`            | `news`         | `2026`          |
+| `UNDERSCORE`           | `news-archive_my-title.html`| `news-archive` | `my-title`      |
+| `TILDE`                | `news-archive~my-title.html`| `news-archive` | `my-title`      |
+
+With `UNDERSCORE`, page names cannot contain `_`. Changing the separator of an existing route changes its addresses:
+adapt the links and redirect the old ones. Read [Access to pages with hyphens](#access-to-pages-with-hyphens) first.
+
+### Hyphens in page names
+
+To keep `-` as separator and still have hyphens in page names, the route needs to know these names. By default the first
+`-` starts the path variables. With `hyphenatedFileTitles:` (`Route`, `App::withHtmlRoute()`) the page names of a route
+may contain hyphens. The longest name that exists wins, the rest are path variables:
+
+| Request                    | Pages                    | File title     | Path variables from 1 |
+|:---------------------------|:-------------------------|:---------------|:----------------------|
+| `news-archive-2026.html`   | `news`, `news-archive`   | `news-archive` | `2026`                |
+| `news-fire-in-town.html`   | `news`, `news-archive`   | `news`         | `fire`, `in`, `town`  |
+
+Which names exist is decided by a `FileTitleLookup`:
+
+- `new FileTitleList(fileTitles: ['about-us', 'news-archive'])` (recommended): the listed names, also pages without
+  content file. Nothing else becomes a page.
+- `new ExistingContentFiles()`: every file `<viewGroup>/html/[<fileGroup>/]<name>.html`. Read
+  [Access to pages with hyphens](#access-to-pages-with-hyphens) first.
+- An own class, e.g. for content files per language:
+
+```php
+final readonly class LocalizedContentFiles implements FileTitleLookup
+{
+    #[Override]
+    public function hasFileTitle(Route $route, ?string $fileGroup, string $fileTitle): bool
+    {
+        return $route->language !== null && is_file(
+            filename: $route->viewDirectory . 'html/' . $route->language->code . '/' . $fileTitle . '.html',
+        );
+    }
+}
+```
+
+The lookup only gets names of letters, digits, `_` and single hyphens (at most 200 characters), never a path. A page
+that only exists without its hyphen needs no entry: nothing found means the name is split at its first `-`.
+
+The file title keeps its hyphens everywhere (`about-us`): content file, language file (`about-us.lang.php`), `ViewMap`,
+`publicFileTitles` and `unguardedFileTitles`, body class and navigation ID. Only the class name of
+`ClassNameViewFactory` has `__` instead: the class `about__us`. A new page can take over an address that was a path
+variable before. `__DASH__` in a path variable is still a hyphen in its value and never part of a page name:
+`news-archive__DASH__x.html` is `news` with `archive-x`.
+
+### Access to pages with hyphens
+
+Login and strict context are checked for the resolved page: with `publicFileTitles: ['news']`, `news-archive.html` needs
+a login as soon as `news-archive` is a page. With `ExistingContentFiles` or another separator than `-`, also note:
+
+- ⚠️ A hyphenated template that only a view shows (`contentFileName`) becomes a page of its own, without the access
+  check of that view. Prevent it with [`requiresView: true`](#pages-without-view), with a dot in its name
+  (`contentFileName = 'report.detail.html'`: a page name never has one) or with `FileTitleList`.
+- ⚠️ The key of a `ViewMap` is the page name with its hyphens (`report-detail`). With `report_detail` as key,
+  `report-detail.html` is shown without its view and its access check; with `requiresView: true` it is a 404.
+- `ClassNameViewFactory`: `about-us` has the class `about__us`, `about_us` the class `about_us`. On these routes, page
+  names with `__` or with `_` next to a hyphen would share a class with another page, so they are a 404.
+- An own view factory that refuses pages compares case-insensitively, as PHP class names are.
+- Only the page name is mapped to a class name: a file group with `-` never has a view class, its content files are
+  shown without view (404 with `requiresView: true`).
+
+## Pages without view
+
+A content file without view is a page, too: `terms.html` needs no class. On a route whose views check access
+(`requiredAccessRights`, IP whitelist), set `requiresView: true` (`Route`, `App::withHtmlRoute()`): a page without view
+is then a 404, so no template can be requested without the checks of its view, whatever its name.
 
 ## Default file name
 

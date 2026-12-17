@@ -44,9 +44,18 @@ final readonly class Route
      *     `requiresStrictContext`
      * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login (file title, e.g.
      *     `passwordReset`, the hand-over page of a shared login); compared exactly. Only with `requiresLogin`
+     * @param ?FileTitleLookup $hyphenatedFileTitles The pages whose file title has a hyphen: `/about-us.html` is the
+     *     page `about-us` if it knows it, the longest title wins and the rest are path variables.
+     *     `ExistingContentFiles`, `FileTitleList` or an own one; `null`: the first `-` always starts the path variables
+     * @param PathVarSeparatorEnum $pathVarSeparator The character between the file title and the path variables. With
+     *     another one than `HYPHEN`, every file title may contain hyphens (`/about-us_2.html`), without
+     *     `hyphenatedFileTitles`
+     * @param bool $requiresView A page without view is not found (404) instead of showing its content file without view:
+     *     for routes whose views check access, so no template is reachable without its view. Not with `viewCallback`
      *
      * @throws LogicException for a route with both a fixed language and `usesRequestLanguage`, or invalid
-     *     `unguardedFileTitles` or `publicFileTitles` (without their option, empty or duplicate titles)
+     *     `unguardedFileTitles` or `publicFileTitles` (without their option, empty or duplicate titles), or
+     *     `hyphenatedFileTitles` with another separator than `HYPHEN`, or `requiresView` with `viewCallback`
      */
     public function __construct(
         public string $path,
@@ -69,7 +78,21 @@ final readonly class Route
         public bool $acceptsCrossSitePost = false,
         public array $unguardedFileTitles = [],
         public array $publicFileTitles = [],
+        public ?FileTitleLookup $hyphenatedFileTitles = null,
+        public PathVarSeparatorEnum $pathVarSeparator = PathVarSeparatorEnum::HYPHEN,
+        public bool $requiresView = false,
     ) {
+        if ($requiresView && $viewCallback !== null) {
+            throw new LogicException(
+                message: 'The route "' . $path . '" has requiresView and a viewCallback, which replaces the views.',
+            );
+        }
+        if ($hyphenatedFileTitles !== null && $pathVarSeparator !== PathVarSeparatorEnum::HYPHEN) {
+            throw new LogicException(
+                message: 'The route "' . $path . '" needs no hyphenatedFileTitles: with its pathVarSeparator, every file'
+                    . ' title may contain hyphens.',
+            );
+        }
         if ($usesRequestLanguage && $language !== null) {
             throw new LogicException(
                 message: 'The route "' . $path . '" has a fixed language and usesRequestLanguage: set only one.',
@@ -119,6 +142,14 @@ final readonly class Route
         if (count(value: array_unique(array: $fileTitles)) !== count(value: $fileTitles)) {
             throw new LogicException(message: 'The route "' . $path . '" has duplicate titles in ' . $listName . '.');
         }
+    }
+
+    /**
+     * Whether file titles of the route may contain hyphens (`hyphenatedFileTitles` or another separator).
+     */
+    public function allowsHyphenatedFileTitles(): bool
+    {
+        return $this->hyphenatedFileTitles !== null || $this->pathVarSeparator !== PathVarSeparatorEnum::HYPHEN;
     }
 
     /**

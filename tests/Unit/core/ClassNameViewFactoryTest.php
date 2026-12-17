@@ -68,6 +68,16 @@ final class ClassNameViewFactoryTest extends TestCase
         $this->assertSame('acme\site\view\\\php\login', new ClassNameViewFactory()->createClassName(context: $context));
     }
 
+    public function testClassNameHasTwoUnderscoresForEachHyphenOfTheFileTitle(): void
+    {
+        $context = $this->createContext(fileTitle: 'about-us-team', prefix: 'app');
+
+        $this->assertSame(
+            'app\view\frontend\php\about__us__team',
+            new ClassNameViewFactory()->createClassName(context: $context),
+        );
+    }
+
     public function testCreateViewReturnsNullForMissingClass(): void
     {
         $context = $this->createContext(fileTitle: 'doesnotexist');

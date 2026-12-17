@@ -14,6 +14,7 @@ use actra\yuf\clock\SystemClock;
 use actra\yuf\core\AppServices;
 use actra\yuf\core\ContentType;
 use actra\yuf\core\EnvironmentSettings;
+use actra\yuf\core\FileTitleLookup;
 use actra\yuf\core\HostPolicy;
 use actra\yuf\core\HtmlFileExtensionEnum;
 use actra\yuf\core\HttpResponse;
@@ -23,6 +24,7 @@ use actra\yuf\core\LanguageSwitch;
 use actra\yuf\core\Logger;
 use actra\yuf\core\LoginRedirect;
 use actra\yuf\core\LoginTarget;
+use actra\yuf\core\PathVarSeparatorEnum;
 use actra\yuf\core\RequestLanguageProvider;
 use actra\yuf\core\Route;
 use actra\yuf\core\RouteCollection;
@@ -227,6 +229,12 @@ final readonly class App implements AppServiceProvider
      *     directly, e.g. `['loginShared']` (see `Route`)
      * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login, e.g.
      *     `['passwordReset']` (see `Route`)
+     * @param ?FileTitleLookup $hyphenatedFileTitles Pages with a hyphen in their name (`about-us`), e.g.
+     *     `new ExistingContentFiles()` (see `Route`); `null`: a `-` always starts the path variables
+     * @param PathVarSeparatorEnum $pathVarSeparator The character between the file title and the path variables (see
+     *     `Route`)
+     * @param bool $requiresView A page without view is a 404 instead of its content file without view: recommended for
+     *     every route whose views check access (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -245,6 +253,9 @@ final readonly class App implements AppServiceProvider
         bool $acceptsCrossSitePost = false,
         array $unguardedFileTitles = [],
         array $publicFileTitles = [],
+        ?FileTitleLookup $hyphenatedFileTitles = null,
+        PathVarSeparatorEnum $pathVarSeparator = PathVarSeparatorEnum::HYPHEN,
+        bool $requiresView = false,
     ): App {
         $language = $this->resolveRouteLanguage(languageCode: $languageCode, usesRequestLanguage: $usesRequestLanguage);
         $isDefaultRoute = $usesRequestLanguage
@@ -270,6 +281,9 @@ final readonly class App implements AppServiceProvider
                 acceptsCrossSitePost: $acceptsCrossSitePost,
                 unguardedFileTitles: $unguardedFileTitles,
                 publicFileTitles: $publicFileTitles,
+                hyphenatedFileTitles: $hyphenatedFileTitles,
+                pathVarSeparator: $pathVarSeparator,
+                requiresView: $requiresView,
             ),
         );
     }
@@ -292,6 +306,8 @@ final readonly class App implements AppServiceProvider
      *     directly, e.g. `['loginShared']` (see `Route`)
      * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login, e.g.
      *     `['passwordReset']` (see `Route`)
+     * @param PathVarSeparatorEnum $pathVarSeparator The character between the file title and the path variables (see
+     *     `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -309,6 +325,7 @@ final readonly class App implements AppServiceProvider
         bool $acceptsCrossSitePost = false,
         array $unguardedFileTitles = [],
         array $publicFileTitles = [],
+        PathVarSeparatorEnum $pathVarSeparator = PathVarSeparatorEnum::HYPHEN,
     ): App {
         return $this->withRoute(
             route: new Route(
@@ -330,6 +347,7 @@ final readonly class App implements AppServiceProvider
                 acceptsCrossSitePost: $acceptsCrossSitePost,
                 unguardedFileTitles: $unguardedFileTitles,
                 publicFileTitles: $publicFileTitles,
+                pathVarSeparator: $pathVarSeparator,
             ),
         );
     }
@@ -352,6 +370,8 @@ final readonly class App implements AppServiceProvider
      *     directly, e.g. `['loginShared']` (see `Route`)
      * @param list<string> $publicFileTitles Pages of a route with `requiresLogin` that need no login, e.g.
      *     `['passwordReset']` (see `Route`)
+     * @param PathVarSeparatorEnum $pathVarSeparator The character between the file title and the path variables (see
+     *     `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -368,6 +388,7 @@ final readonly class App implements AppServiceProvider
         bool $acceptsCrossSitePost = false,
         array $unguardedFileTitles = [],
         array $publicFileTitles = [],
+        PathVarSeparatorEnum $pathVarSeparator = PathVarSeparatorEnum::HYPHEN,
     ): App {
         return $this->withRoute(
             route: new Route(
@@ -389,6 +410,7 @@ final readonly class App implements AppServiceProvider
                 acceptsCrossSitePost: $acceptsCrossSitePost,
                 unguardedFileTitles: $unguardedFileTitles,
                 publicFileTitles: $publicFileTitles,
+                pathVarSeparator: $pathVarSeparator,
             ),
         );
     }

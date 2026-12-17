@@ -19,11 +19,13 @@ final readonly class ResolvedRoute
      *                            languages)
      * @param string $fileName Requested file name, or the default file name of the route if the request has none
      * @param ?string $fileGroup Group of the file: the variable `${fileGroup}` of the route path or the forced one
-     * @param string $fileTitle File name without extension and path variables (the first path variable)
+     * @param string $fileTitle File name without extension and path variables (the first path variable);
+     *                          contains hyphens only with `Route::$hyphenatedFileTitles` or another
+     *                          `Route::$pathVarSeparator` than `HYPHEN`
      * @param string $fileExtension File extension without the dot, empty if the file name has none
      * @param array<string, string> $routeVariables Variables of the route path (`${name}`) except `fileGroup` and
      *                                              `fileName`
-     * @param list<string> $pathVars The parts of the file name between the dashes, the first one is the file title
+     * @param list<string> $pathVars The file title, then the parts of the file name after it between the separators
      */
     public function __construct(
         public Route $route,

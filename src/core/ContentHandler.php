@@ -185,7 +185,7 @@ final class ContentHandler
             );
             $view = ($route->viewFactory ?? new ClassNameViewFactory())->createView(context: $context);
             if ($view === null) {
-                if ($context->pathVars->get(nr: 1) !== null) {
+                if ($route->requiresView || $context->pathVars->get(nr: 1) !== null) {
                     throw new NotFoundException();
                 }
             } else {
