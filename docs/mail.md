@@ -75,6 +75,12 @@ $mailer = new SmtpMailer(
 );
 ```
 
+## Body
+
+`setTextBody()` and `setHtmlBody()` trim the body, so trailing line breaks are removed. `endWithBlankLine: true` of
+`TextMail` (or `setTextBody()` of an own mail) ends the sent text part with one empty line, so mail programs do not show
+an attachment directly below the last line of text. `getBody()` stays the trimmed body.
+
 ## Addresses
 
 `MailerAddress` (all recipients, sender, `From`, `Reply-To`) and `ValidatedEmailAddress` (the form's email field)

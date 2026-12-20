@@ -44,6 +44,7 @@ final class TextMail extends AbstractMail
         MailerCharsetEnum $charSet = MailerCharsetEnum::UTF8,
         MailerEncodingEnum $encoding = MailerEncodingEnum::QUOTED_PRINTABLE,
         MailerPriorityEnum $priority = MailerPriorityEnum::NORMAL,
+        bool $endWithBlankLine = false,
     ) {
         parent::__construct(
             senderEmail: $senderEmail,
@@ -56,6 +57,6 @@ final class TextMail extends AbstractMail
             encoding: $encoding,
             priority: $priority,
         );
-        $this->setTextBody(textBody: $textBody);
+        $this->setTextBody(textBody: $textBody, endWithBlankLine: $endWithBlankLine);
     }
 }

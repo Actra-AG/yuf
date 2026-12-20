@@ -306,6 +306,65 @@ final class MailMessageTest extends TestCase
         );
     }
 
+    public function testTextMailWithAttachmentEndsWithBlankLine(): void
+    {
+        $mail = $this->textMail(body: "Hello\n\n", endWithBlankLine: true);
+        $mail->addAttachment(mailerAttachment: $this->stringAttachment());
+
+        $message = CapturingMailer::capture(mail: $mail);
+
+        $this->assertSame(
+            MailMessageTest::crlf(
+                'This is a multi-part message in MIME format.',
+                '',
+                '--b1_ID',
+                'Content-Type: text/plain; charset=utf-8',
+                'Content-Transfer-Encoding: quoted-printable',
+                '',
+                'Hello',
+                '',
+                '',
+                '--b1_ID',
+                'Content-Type: text/plain; name=hello.txt',
+                'Content-Transfer-Encoding: base64',
+                'Content-Disposition: attachment; filename=hello.txt',
+                '',
+                'SGVsbG8gYXR0YWNobWVudA==',
+                '',
+                '--b1_ID--',
+                '',
+            ),
+            $message->body,
+        );
+    }
+
+    public function testPlainTextMailEndsWithBlankLine(): void
+    {
+        $message = CapturingMailer::capture(mail: $this->textMail(body: 'Hello', endWithBlankLine: true));
+
+        $this->assertSame("Hello\r\n\r\n", $message->body);
+    }
+
+    public function testEndWithBlankLineStillRemovesTrailingSpacesAndTabs(): void
+    {
+        $mail = $this->textMail(body: "  Hello \t\n \t\n", endWithBlankLine: true);
+
+        $message = CapturingMailer::capture(mail: $mail);
+
+        $this->assertSame('Hello', $mail->getBody());
+        $this->assertSame("Hello\r\n\r\n", $message->body);
+    }
+
+    public function testEndWithBlankLineAddsOneEmptyLineAfterWordWrap(): void
+    {
+        $mail = $this->textMail(body: 'wort wort wort', endWithBlankLine: true);
+        $mail->wordWrap = 10;
+
+        $message = CapturingMailer::capture(mail: $mail);
+
+        $this->assertSame(MailMessageTest::crlf('wort wort', 'wort', '', ''), $message->body);
+    }
+
     public function testHtmlMailWithInlineImage(): void
     {
         $mail = $this->htmlMail(htmlBody: '<p><img src="cid:logo.png"></p>', alternativeBody: '');
@@ -1048,6 +1107,7 @@ final class MailMessageTest extends TestCase
         string $toEmail = 'to@example.com',
         MailerEncodingEnum $encoding = MailerEncodingEnum::QUOTED_PRINTABLE,
         MailerPriorityEnum $priority = MailerPriorityEnum::NORMAL,
+        bool $endWithBlankLine = false,
     ): TextMail {
         return new TextMail(
             senderEmail: 'send@example.com',
@@ -1059,6 +1119,7 @@ final class MailMessageTest extends TestCase
             textBody: $body,
             encoding: $encoding,
             priority: $priority,
+            endWithBlankLine: $endWithBlankLine,
         );
     }
 

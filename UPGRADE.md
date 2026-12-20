@@ -5,9 +5,11 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v7](docs/upgrade/v7.md), [v6](docs/upgrade/v6.md), [v5](docs/upgrade/v5.md), [v4](docs/upgrade/v4.md),
 [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md), [v0](docs/upgrade/v0.md).
 
-## Unreleased
+## v12.6.0 (2026-12-20)
 
 - `ViewTestClient` has `pathVarSeparator:` for routes with another separator than `-`.
+- `endWithBlankLine:` of `TextMail` and `AbstractMail::setTextBody()`: the text part ends with one empty line, e.g.
+  before an attachment (`docs/mail.md`, "Body"). Without it, nothing changes.
 
 ## v12.5.0 (2026-12-17)
 

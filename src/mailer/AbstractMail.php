@@ -52,6 +52,7 @@ abstract class AbstractMail
     private string $body = '';
     private string $alternativeBody = '';
     private bool $isHtmlBody = false;
+    private bool $endWithBlankLine = false;
     private readonly MailerAttachmentCollection $mailerAttachmentCollection;
     private readonly MailerHeaderCollection $customHeaders;
     private readonly string $subject;
@@ -158,6 +159,12 @@ abstract class AbstractMail
                 $body = $this->wrap(text: $body);
             }
         }
+        if ($this->endWithBlankLine) {
+            // The wrapped body ends with one line break: replace it, so the text part ends with exactly one empty line
+            $body = rtrim(string: $body, characters: MailerConstants::CRLF)
+                . MailerConstants::CRLF
+                . MailerConstants::CRLF;
+        }
         $contentType = match (true) {
             $messageType->hasAlternative() => MailerContentTypeEnum::MULTIPART_ALTERNATIVE,
             $this->isHtmlBody => MailerContentTypeEnum::TEXT_HTML,
@@ -222,7 +229,8 @@ abstract class AbstractMail
     }
 
     /**
-     * The body as set by `setTextBody()` or `setHtmlBody()` (trimmed), not wrapped or encoded.
+     * The body as set by `setTextBody()` or `setHtmlBody()` (trimmed), not wrapped or encoded, without the blank line
+     * of `endWithBlankLine`.
      */
     public function getBody(): string
     {
@@ -262,9 +270,14 @@ abstract class AbstractMail
         );
     }
 
-    protected function setTextBody(string $textBody): void
+    /**
+     * @param bool $endWithBlankLine `true` ends the sent text part with an empty line, so mail programs do not show an
+     *                               attachment directly below the last line of text
+     */
+    protected function setTextBody(string $textBody, bool $endWithBlankLine = false): void
     {
         $this->body = trim(string: $textBody);
+        $this->endWithBlankLine = $endWithBlankLine;
     }
 
     protected function setHtmlBody(string $htmlBody, string $alternativeBody): void
