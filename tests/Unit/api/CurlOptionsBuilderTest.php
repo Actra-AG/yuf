@@ -18,6 +18,8 @@ use actra\yuf\api\request\CurlHeadRequest;
 use actra\yuf\api\request\CurlPatchRequest;
 use actra\yuf\api\request\CurlPostRequest;
 use actra\yuf\api\request\CurlPutRequest;
+use Closure;
+use CurlHandle;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -175,12 +177,13 @@ final class CurlOptionsBuilderTest extends TestCase
             collector: $collector,
         );
         $handle = curl_init();
+        $this->assertInstanceOf(CurlHandle::class, $handle);
         $this->assertArrayHasKey(CURLOPT_WRITEFUNCTION, $options);
         $this->assertArrayHasKey(CURLOPT_HEADERFUNCTION, $options);
         $writeCallback = $options[CURLOPT_WRITEFUNCTION];
         $headerCallback = $options[CURLOPT_HEADERFUNCTION];
-        $this->assertIsCallable($writeCallback);
-        $this->assertIsCallable($headerCallback);
+        $this->assertInstanceOf(Closure::class, $writeCallback);
+        $this->assertInstanceOf(Closure::class, $headerCallback);
 
         $written = $writeCallback($handle, 'body');
         $headerRead = $headerCallback($handle, "X-A: b\r\n");
