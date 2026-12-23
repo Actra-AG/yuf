@@ -306,8 +306,9 @@ cookie domain (keep `session.cookie_domain` empty), so a login on one tenant hos
 
 PHP parses the request body (form data, uploads, the upload progress of the session) before any code of yuf runs. A
 bug there cannot be caught by the application: the "php2shell" vulnerabilities of October 2026 (CVE-2026-109618,
-CVE-2026-109619: memory errors in the multipart parser and the session upload progress) are fixed only by PHP 8.5.12,
-8.4.27, 8.3.36 and 8.2.35. Update PHP first; yuf's checks (CSRF, rate limits, upload rules) are defence in depth.
+CVE-2026-109619: memory errors in the multipart parser and the session upload progress) are fixed only by PHP itself:
+8.6.0 has the fix, its release candidates do not. Always install the latest patch release of PHP; yuf's checks (CSRF,
+rate limits, upload rules) are defence in depth.
 
 Set in `php.ini` or the PHP-FPM pool (`php_admin_value[...]`; these settings cannot be changed with `ini_set()`):
 
