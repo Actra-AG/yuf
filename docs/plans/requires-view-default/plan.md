@@ -1,6 +1,6 @@
 # requiresView by default
 
-Decided on 17.12.2026, for the next major version (v13). Not started.
+Decided on 17.12.2026, for the next major version (v13). Implemented on 23.12.2026, not released.
 
 ## Goal
 
@@ -20,4 +20,11 @@ is only shown with its view. Security is on by default, content files without vi
 
 ## Handover notes
 
-None yet.
+- 23.12.2026: steps 1, 2, 4 and 5 done.
+  - `viewCallback`: the exception is gone, `requiresView` has no effect there.
+  - `App` without routes uses `requiresView: false`.
+  - `ViewTestClient` uses `requiresView: false`: a factory that returns `null` renders the content file, as before.
+  - The default also applies to `withFileRoute()` and `withJsonRoute()`: 404 instead of an empty response.
+  - Example app: all pages have a view, nothing to change. `actra/backend`: its routes set nothing and get the default.
+- Open: skeleton (`/auto/about.html`: `requiresView: false` in `public/index.php` and `tests/Double/TestApplication.php`,
+  `docs/views.md`), after the release of v13.

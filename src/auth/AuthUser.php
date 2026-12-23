@@ -79,7 +79,7 @@ abstract class AuthUser
     private function getLockoutDuration(int $maxAllowedWrongPasswordAttempts, int $lockoutSeconds): int
     {
         // Limited exponent: 2 ** 20 times any lock-out is longer than the maximum
-        $exponent = min(max($this->wrongPasswordAttempts - $maxAllowedWrongPasswordAttempts, 0), 20);
+        $exponent = clamp(value: $this->wrongPasswordAttempts - $maxAllowedWrongPasswordAttempts, min: 0, max: 20);
 
         return min($lockoutSeconds * 2 ** $exponent, AuthUser::MAX_LOCKOUT_SECONDS);
     }

@@ -22,7 +22,7 @@ parameters:
         - tests/Unit/session/NativeSessionStorageTest.php
         - tests/Unit/session/StrictCompanionTest.php
         - tests/Unit/StrictContextGuardTest.php
-    phpVersion: 80500
+    phpVersion: 80600
     paths:
         - src
         - tests

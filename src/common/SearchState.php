@@ -212,7 +212,7 @@ final class SearchState
         );
 
         return array_map(
-            callback: static fn(string $key): int => SearchState::keyToInt(key: $key, fieldName: $fieldName),
+            callback: SearchState::keyToInt(key: ?, fieldName: $fieldName),
             array: $keys,
         );
     }

@@ -76,6 +76,11 @@ final class HttpRequestClientTest extends TestCase
         yield 'only a wildcard' => ['*', []];
         yield 'quality zero is kept last' => ['de,en;q=0', ['de', 'en']];
         yield 'quality above one is clamped to one' => ['de,en;q=2', ['de', 'en']];
+        yield 'quality above the integer range is clamped to one' => ['de,en;q=9999999999999999999999', ['de', 'en']];
+        yield 'quality above the float range is clamped to one' => [
+            'de;q=0.9,en;q=' . str_repeat(string: '9', times: 400),
+            ['en', 'de'],
+        ];
         yield 'non-numeric quality counts as zero' => ['de;q=abc,en;q=0.1', ['en', 'de']];
         yield 'empty entries are skipped' => [',de,,', ['de']];
         yield 'only a comma' => [',', []];

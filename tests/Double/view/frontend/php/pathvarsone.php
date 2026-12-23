@@ -18,6 +18,7 @@ use Override;
 // Takes one path var (pathvarsone-5.html) and renders it
 final class pathvarsone extends BaseView
 {
+    #[Override]
     protected const int MAX_ALLOWED_PATH_VARS = 1;
 
     public function __construct(ViewContext $context)

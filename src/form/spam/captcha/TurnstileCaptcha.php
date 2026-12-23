@@ -86,7 +86,7 @@ final readonly class TurnstileCaptcha implements CaptchaProvider
             );
         }
         $this->hostnames = $hostnames === null ? null : array_map(
-            callback: static fn(string $hostname): string => strtolower(string: $hostname),
+            callback: strtolower(string: ?),
             array: $hostnames,
         );
     }

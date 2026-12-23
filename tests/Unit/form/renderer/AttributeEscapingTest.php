@@ -97,6 +97,17 @@ final class AttributeEscapingTest extends TestCase
         $this->assertStringContainsString('href="/list?a=1&amp;b=&quot;2&quot;"', $html);
     }
 
+    public function testSubmitCssClassesOfAFormControlAreEscaped(): void
+    {
+        $control = new FormControl(
+            name: 'send',
+            submitLabel: HtmlText::fromText(text: 'Send'),
+            submitCssClasses: ['a" onclick="x', 'b'],
+        );
+
+        $this->assertStringContainsString('class="a&quot; onclick=&quot;x b"', $control->getHtmlTag()->render());
+    }
+
     public function testCancelLabelFromTheMessagesIsPlainText(): void
     {
         $control = new FormControl(

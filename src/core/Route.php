@@ -50,12 +50,13 @@ final readonly class Route
      * @param PathVarSeparatorEnum $pathVarSeparator The character between the file title and the path variables. With
      *     another one than `HYPHEN`, every file title may contain hyphens (`/about-us_2.html`), without
      *     `hyphenatedFileTitles`
-     * @param bool $requiresView A page without view is not found (404) instead of showing its content file without view:
-     *     for routes whose views check access, so no template is reachable without its view. Not with `viewCallback`
+     * @param bool $requiresView A page without view is not found (404), so no template is reachable without the access
+     *     checks of its view. `false`: its content file is shown without view, only for routes whose content files are
+     *     all public. Without effect with `viewCallback`, which replaces the views
      *
      * @throws LogicException for a route with both a fixed language and `usesRequestLanguage`, or invalid
      *     `unguardedFileTitles` or `publicFileTitles` (without their option, empty or duplicate titles), or
-     *     `hyphenatedFileTitles` with another separator than `HYPHEN`, or `requiresView` with `viewCallback`
+     *     `hyphenatedFileTitles` with another separator than `HYPHEN`
      */
     public function __construct(
         public string $path,
@@ -80,13 +81,8 @@ final readonly class Route
         public array $publicFileTitles = [],
         public ?FileTitleLookup $hyphenatedFileTitles = null,
         public PathVarSeparatorEnum $pathVarSeparator = PathVarSeparatorEnum::HYPHEN,
-        public bool $requiresView = false,
+        public bool $requiresView = true,
     ) {
-        if ($requiresView && $viewCallback !== null) {
-            throw new LogicException(
-                message: 'The route "' . $path . '" has requiresView and a viewCallback, which replaces the views.',
-            );
-        }
         if ($hyphenatedFileTitles !== null && $pathVarSeparator !== PathVarSeparatorEnum::HYPHEN) {
             throw new LogicException(
                 message: 'The route "' . $path . '" needs no hyphenatedFileTitles: with its pathVarSeparator, every file'

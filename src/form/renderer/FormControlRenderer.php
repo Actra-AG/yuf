@@ -24,10 +24,17 @@ final class FormControlRenderer extends FormRenderer
     {
         $formControl = $this->formControl;
 
-        $buttonTag = new HtmlTag('button', false, [
+        $buttonAttributes = [
             HtmlTagAttribute::fromText(name: 'type', text: 'submit'),
             HtmlTagAttribute::fromText(name: 'name', text: $formControl->name),
-        ]);
+        ];
+        if ($formControl->submitCssClasses !== []) {
+            $buttonAttributes[] = HtmlTagAttribute::fromText(
+                name: 'class',
+                text: implode(separator: ' ', array: $formControl->submitCssClasses),
+            );
+        }
+        $buttonTag = new HtmlTag(name: 'button', selfClosing: false, htmlTagAttributes: $buttonAttributes);
         $buttonTag->addText(htmlText: $formControl->submitLabel);
 
         $divTag = new HtmlTag('div', false, [HtmlTagAttribute::fromText(name: 'class', text: 'form-control')]);

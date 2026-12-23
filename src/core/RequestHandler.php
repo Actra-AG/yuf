@@ -389,7 +389,7 @@ final class RequestHandler
             $pattern = '#^' . implode(
                 separator: '(.*)',
                 array: array_map(
-                    callback: static fn(string $part): string => preg_quote(str: $part, delimiter: '#'),
+                    callback: preg_quote(str: ?, delimiter: '#'),
                     array: $literalParts === false ? [$routePath] : $literalParts,
                 ),
             ) . '$#';

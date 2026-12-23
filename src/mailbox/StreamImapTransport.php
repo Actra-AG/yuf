@@ -104,7 +104,11 @@ final class StreamImapTransport implements ImapTransport
         while (strlen(string: $bytes) < $length) {
             $chunk = fread(
                 stream: $stream,
-                length: max(1, min(StreamImapTransport::READ_CHUNK_LENGTH, $length - strlen(string: $bytes))),
+                length: clamp(
+                    value: $length - strlen(string: $bytes),
+                    min: 1,
+                    max: StreamImapTransport::READ_CHUNK_LENGTH,
+                ),
             );
             if ($chunk === false || $chunk === '') {
                 $this->throwIfTimedOut();

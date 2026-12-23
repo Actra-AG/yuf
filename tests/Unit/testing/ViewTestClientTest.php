@@ -70,6 +70,18 @@ final class ViewTestClientTest extends TestCase
         $this->workDirectory->cleanUp();
     }
 
+    public function testAFactoryWithoutViewRendersTheContentFile(): void
+    {
+        ViewTestClientTest::write(
+            path: $this->workDirectory->templateDirectory . 'view/frontend/html/terms.html',
+            content: '<p>Terms</p>',
+        );
+
+        $result = $this->client->run(viewFactory: static fn(): null => null, fileTitle: 'terms');
+
+        $this->assertSame('<p>Terms</p>', $result->content);
+    }
+
     public function testViewRendersItsPage(): void
     {
         $result = $this->runView(fileTitle: 'step1');

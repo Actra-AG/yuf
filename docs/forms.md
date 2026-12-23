@@ -378,6 +378,19 @@ another field or one that was not issued to the session (or expired) is ignored 
 list, so files of other users cannot be read, added to or removed, and files of a field with other rules cannot be
 moved into this one, also not from another form with the same field name.
 
+## Submit button
+
+`FormControl` renders the submit button and, with `cancelLink:`, a cancel link. `submitCssClasses:` sets CSS classes on
+the button, e.g. to show it like the links next to it; without them, the button has no `class` attribute:
+
+```php
+new FormControl(
+    name: 'send',
+    submitLabel: HtmlText::fromText(text: 'Send'),
+    submitCssClasses: ['btn', 'btn-secondary'],
+);
+```
+
 ## Extending the form classes
 
 Documented extension points: `Form` (one subclass per form), `TextField`, `TextAreaField`, `SelectOptionsField`,

@@ -24,9 +24,8 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   (`languageCode:`). One path per language (`/` and `/en/`) or one path for all languages:
   [Languages](#languages).
 - `withHtmlRoute()`: `<path><name>.html` renders `app/view/<viewGroup>/html/<name>.html` with the view class
-  `app\view\<viewGroup>\php\<name>`, if it exists (or the views of `viewFactory:`, e.g. a `ViewMap`). The first HTML
-  route of each language is the target of the redirect of `/`. Without any route, `App` serves `app/view/frontend/` at
-  `/`.
+  `app\view\<viewGroup>\php\<name>` (or the views of `viewFactory:`, e.g. a `ViewMap`). The first HTML route of each
+  language is the target of the redirect of `/`. Without any route, `App` serves `app/view/frontend/` at `/`.
   - `defaultFileTitle:` (default `index`) is the page of the path itself. Its file name is redirected permanently
     (301) to the path, so the page has one URL: `/home.html` → `/` with `defaultFileTitle: 'home'`
     (`redirectDefaultFileName: false` serves both).
@@ -41,8 +40,8 @@ App::fromEnvironment(envFilePath: __DIR__ . '/../.env.php', copyrightYear: 2026)
   so a page of a backend cannot be left open by a view that forgot its rights. The login page itself is exempt, other
   pages with `publicFileTitles: ['passwordReset']`. `false`: a public route. The views still check their
   `requiredAccessRights`.
-- `requiresView: true` (`withHtmlRoute()`): a page without view is a 404 instead of its template without view; for every
-  route whose views check access ([views.md](views.md#pages-without-view)).
+- A page without view is a 404. `requiresView: false` (`withHtmlRoute()`) shows its template without view; only for a
+  route whose templates are all public ([views.md](views.md#pages-without-view)).
 - `withFileRoute()`: CSV, PDF, JSON and other files, only with the extension of the content type.
 - `withJsonRoute()`: JSON at paths without extension (`/api/v1/domains`: REST API, webhooks, cron calls); a path with
   extension is a 404.

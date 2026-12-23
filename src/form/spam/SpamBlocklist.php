@@ -59,7 +59,7 @@ final readonly class SpamBlocklist
             array: $emailAddresses,
         );
         $this->phrases = array_map(
-            callback: static fn(string $phrase): string => SpamBlocklist::normalizeText(text: $phrase, kind: 'phrase'),
+            callback: SpamBlocklist::normalizeText(text: ?, kind: 'phrase'),
             array: $phrases,
         );
         $this->phoneNumbers = array_map(

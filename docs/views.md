@@ -26,7 +26,7 @@ viewFactory: new ClassNameViewFactory(
 ```
 
 For views with PascalCase names, give the `Route` a `ViewMap`: it maps the file name to a closure. Only the view of the
-current request is created; a file without a mapped view is rendered without view.
+current request is created; a file without a mapped view is a 404 ([Pages without view](#pages-without-view)).
 
 ```php
 new Route(
@@ -242,6 +242,7 @@ view allows them with a class constant (a request with more path variables is a 
 ```php
 final class subscription extends FrontendView
 {
+    #[Override]
     protected const int MAX_ALLOWED_PATH_VARS = 1; // subscription-42.html
 }
 ```
@@ -320,22 +321,27 @@ variable before. `__DASH__` in a path variable is still a hyphen in its value an
 Login and strict context are checked for the resolved page: with `publicFileTitles: ['news']`, `news-archive.html` needs
 a login as soon as `news-archive` is a page. With `ExistingContentFiles` or another separator than `-`, also note:
 
-- ⚠️ A hyphenated template that only a view shows (`contentFileName`) becomes a page of its own, without the access
-  check of that view. Prevent it with [`requiresView: true`](#pages-without-view), with a dot in its name
-  (`contentFileName = 'report.detail.html'`: a page name never has one) or with `FileTitleList`.
-- ⚠️ The key of a `ViewMap` is the page name with its hyphens (`report-detail`). With `report_detail` as key,
-  `report-detail.html` is shown without its view and its access check; with `requiresView: true` it is a 404.
+- ⚠️ With [`requiresView: false`](#pages-without-view), a hyphenated template that only a view shows
+  (`contentFileName`) becomes a page of its own, without the access check of that view. Prevent it with a dot in its
+  name (`contentFileName = 'report.detail.html'`: a page name never has one) or with `FileTitleList`.
+- The key of a `ViewMap` is the page name with its hyphens (`report-detail`). With `report_detail` as key,
+  `report-detail.html` is a 404; ⚠️ with `requiresView: false` it is shown without its view and its access check.
 - `ClassNameViewFactory`: `about-us` has the class `about__us`, `about_us` the class `about_us`. On these routes, page
   names with `__` or with `_` next to a hyphen would share a class with another page, so they are a 404.
 - An own view factory that refuses pages compares case-insensitively, as PHP class names are.
-- Only the page name is mapped to a class name: a file group with `-` never has a view class, its content files are
-  shown without view (404 with `requiresView: true`).
+- Only the page name is mapped to a class name: a file group with `-` never has a view class, its pages are a 404
+  (with `requiresView: false`, its content files are shown without view).
 
 ## Pages without view
 
-A content file without view is a page, too: `terms.html` needs no class. On a route whose views check access
-(`requiredAccessRights`, IP whitelist), set `requiresView: true` (`Route`, `App::withHtmlRoute()`): a page without view
-is then a 404, so no template can be requested without the checks of its view, whatever its name.
+A page needs a view: a request of a content file without view class (or without entry in the `ViewMap`) is a 404. So no
+template can be requested without the access checks of its view (`requiredAccessRights`, IP whitelist), whatever its
+name.
+
+`requiresView: false` (`Route`, `App::withHtmlRoute()`) also shows content files without view: `terms.html` then needs
+no class. Set it only for a route whose content files are all public, and put them into their own view group, apart from
+pages with access checks. An `App` without any route shows them, too (for a first page); as soon as you add a route, its
+setting applies.
 
 ## Default file name
 

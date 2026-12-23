@@ -128,7 +128,7 @@ class TextAreaField extends TextualField
         }
         $lines = $this->getValues();
         foreach ($this->lineRules as $rule) {
-            if (!array_all(array: $lines, callback: static fn(string $line): bool => $rule->validate(value: $line))) {
+            if (!array_all(array: $lines, callback: $rule->validate(value: ?))) {
                 $this->addError(errorMessage: $rule->getErrorMessage());
             }
         }

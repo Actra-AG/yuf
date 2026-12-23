@@ -25,10 +25,15 @@ $header = (require __DIR__ . '/vendor/actra/coding-standard/config/php-cs-fixer-
 
 return new Config()
     ->setRiskyAllowed(true)
+    // PHP-CS-Fixer 3.95 supports the syntax up to PHP 8.5 only: remove this once it supports PHP 8.6
+    ->setUnsupportedPhpVersionAllowed(true)
     ->setParallelConfig(ParallelConfigFactory::detect())
     ->setRules([
         ...$rules,
         'header_comment' => $header['rule'],
+        // Takes the placeholder of a partial function application (`trim(string: ?)`) for a ternary operator: remove
+        // this once PHP-CS-Fixer supports PHP 8.6
+        'ternary_operator_spaces' => false,
     ])
     ->setRuleCustomisationPolicy($header['policy'])
     ->setFinder(

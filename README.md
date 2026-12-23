@@ -14,7 +14,7 @@ installed and loaded with Composer.
 
 ## Requirements
 
-- PHP 8.5 or higher
+- PHP 8.6 or higher
 - Extensions: `mbstring`, `openssl`, `pdo`, `intl`, `bcmath`, `simplexml`, `dom`, `iconv`, `curl`, `libxml`, `ctype`,
   `fileinfo`
 

@@ -220,7 +220,7 @@ final class SearchQueryBuilder
     {
         $fieldNames = SearchQueryBuilder::parseFieldNames(spaceSeparatedFieldNames: $spaceSeparatedFieldNames);
         $terms = strip_tags(string: trim(string: $queryText))
-            |> (static fn(string $text): string => mb_strtolower(string: $text, encoding: 'UTF-8'))
+            |> mb_strtolower(string: ?, encoding: 'UTF-8')
             |> SearchQueryBuilder::tokenizeSearchText(...)
             |> SearchQueryBuilder::parseSearchTerms(...);
         if ($terms === []) {

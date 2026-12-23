@@ -2,6 +2,6 @@
 name: yuf
 type: php
 docroot: example/public
-php_version: "8.5"
+php_version: "8.6"
 webserver_type: apache-fpm
 omit_containers: [ db ]

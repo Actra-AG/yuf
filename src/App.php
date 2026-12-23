@@ -206,8 +206,9 @@ final readonly class App implements AppServiceProvider
     /**
      * Adds a route of HTML pages: `<path><file title>.html` renders
      * `<view directory>/<viewGroup>/html/<file title>.html` with the view class
-     * `<viewClassPrefix>\view\<viewGroup>\php\<file title>`, if it exists. The first HTML route of each language is the
-     * one that "/" redirects to; without one, the first HTML route with `usesRequestLanguage`.
+     * `<viewClassPrefix>\view\<viewGroup>\php\<file title>`; without this class, the page is a 404 (see
+     * `requiresView`). The first HTML route of each language is the one that "/" redirects to; without one, the first
+     * HTML route with `usesRequestLanguage`.
      *
      * @param bool $requiresLogin Every page needs a logged-in user, checked before the view (login page or 401; the
      *     login page itself and `publicFileTitles` are exempt); `false`: a public route (see `Route`)
@@ -233,8 +234,8 @@ final readonly class App implements AppServiceProvider
      *     `new ExistingContentFiles()` (see `Route`); `null`: a `-` always starts the path variables
      * @param PathVarSeparatorEnum $pathVarSeparator The character between the file title and the path variables (see
      *     `Route`)
-     * @param bool $requiresView A page without view is a 404 instead of its content file without view: recommended for
-     *     every route whose views check access (see `Route`)
+     * @param bool $requiresView A page without view is a 404; `false`: its content file is shown without view, only for
+     *     routes whose content files are all public (see `Route`)
      *
      * @throws LogicException if the language is not added, the path is already used or `languageCode` is given with
      *     `usesRequestLanguage`
@@ -255,7 +256,7 @@ final readonly class App implements AppServiceProvider
         array $publicFileTitles = [],
         ?FileTitleLookup $hyphenatedFileTitles = null,
         PathVarSeparatorEnum $pathVarSeparator = PathVarSeparatorEnum::HYPHEN,
-        bool $requiresView = false,
+        bool $requiresView = true,
     ): App {
         $language = $this->resolveRouteLanguage(languageCode: $languageCode, usesRequestLanguage: $usesRequestLanguage);
         $isDefaultRoute = $usesRequestLanguage
@@ -782,7 +783,8 @@ final readonly class App implements AppServiceProvider
 
     /**
      * Adds the languages to `Core` and prepares the response with `Core::prepareHttpResponse()`. Without any route,
-     * `app/view/frontend/` is served at "/" (`withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)`).
+     * `app/view/frontend/` is served at "/", also its pages without view (`withHtmlRoute(path: '/', viewGroup:
+     * 'frontend', requiresLogin: false, requiresView: false)`).
      *
      * @throws LogicException if called twice (also on another copy of this `App`)
      * @throws InvalidArgumentException for an invalid template tag name
@@ -790,7 +792,7 @@ final readonly class App implements AppServiceProvider
     public function prepare(): HttpResponse
     {
         $app = $this->routes === []
-            ? $this->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false)
+            ? $this->withHtmlRoute(path: '/', viewGroup: 'frontend', requiresLogin: false, requiresView: false)
             : $this;
         foreach ($app->languages as $language) {
             if (!$app->core->availableLanguages->hasLanguage(languageCode: $language->code)) {

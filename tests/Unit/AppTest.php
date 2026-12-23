@@ -136,6 +136,51 @@ final class AppTest extends TestCase
         $this->assertNotNull($httpResponse->getHeader(key: 'Content-Security-Policy'));
     }
 
+    public function testWithoutRoutesServesAlsoAPageWithoutView(): void
+    {
+        $app = $this->createApp(uri: '/terms.html');
+        file_put_contents(filename: $app->core->viewDirectory . 'frontend/html/terms.html', data: '<p>Terms</p>');
+
+        $this->assertSame('<p>Terms</p>', $app->prepare()->getContentString());
+    }
+
+    /**
+     * @return iterable<string, array{string, Closure(App): App}>
+     */
+    public static function routeRequiringAViewProvider(): iterable
+    {
+        yield 'html' => ['/terms.html', static fn(App $app): App => $app->withHtmlRoute(
+            path: '/',
+            viewGroup: 'frontend',
+            requiresLogin: false,
+        )];
+        yield 'file' => ['/terms.csv', static fn(App $app): App => $app->withFileRoute(
+            path: '/',
+            viewGroup: 'frontend',
+            requiresLogin: false,
+            contentType: ContentType::createCsv(),
+        )];
+        yield 'json' => ['/terms', static fn(App $app): App => $app->withJsonRoute(
+            path: '/',
+            viewGroup: 'frontend',
+            requiresLogin: false,
+        )];
+    }
+
+    /**
+     * @param Closure(App): App $configure
+     */
+    #[DataProvider('routeRequiringAViewProvider')]
+    public function testAPageWithoutViewIsNotFoundByDefault(string $uri, Closure $configure): void
+    {
+        $app = $this->createApp(uri: $uri);
+        file_put_contents(filename: $app->core->viewDirectory . 'frontend/html/terms.html', data: '<p>Terms</p>');
+
+        $this->expectException(NotFoundException::class);
+
+        $configure($app)->prepare();
+    }
+
     public function testHtmlRouteServesItsViewGroup(): void
     {
         $httpResponse = $this->createApp(uri: '/pages/sample.html')
@@ -216,6 +261,7 @@ final class AppTest extends TestCase
             viewGroup: 'frontend',
             requiresLogin: false,
             hyphenatedFileTitles: new ExistingContentFiles(),
+            requiresView: false,
         )->prepare();
 
         $this->assertSame('<p>About us</p>', $httpResponse->getContentString());

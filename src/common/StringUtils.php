@@ -211,7 +211,7 @@ final class StringUtils
     {
         return StringUtils::convertEmailDomain(
             email: $email,
-            convert: static fn(string $domain): string|false => idn_to_ascii(domain: $domain),
+            convert: idn_to_ascii(domain: ?),
         );
     }
 
@@ -222,7 +222,7 @@ final class StringUtils
     {
         return StringUtils::convertEmailDomain(
             email: $email,
-            convert: static fn(string $domain): string|false => idn_to_utf8(domain: $domain),
+            convert: idn_to_utf8(domain: ?),
         );
     }
 

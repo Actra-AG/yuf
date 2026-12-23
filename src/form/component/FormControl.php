@@ -33,11 +33,15 @@ class FormControl extends FormComponent
         get => $this->individualCancelLabel ?? HtmlText::fromText(text: $this->resolveMessages()->cancel);
     }
 
+    /**
+     * @param list<string> $submitCssClasses CSS classes of the submit button, e.g. `['btn', 'btn-secondary']`
+     */
     public function __construct(
         string $name,
         public private(set) readonly HtmlText $submitLabel,
         public private(set) readonly ?string $cancelLink = null,
         ?HtmlText $cancelLabel = null,
+        public private(set) readonly array $submitCssClasses = [],
     ) {
         $this->messages = new FormMessages();
         $this->individualCancelLabel = $cancelLabel;

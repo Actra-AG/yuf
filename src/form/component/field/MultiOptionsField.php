@@ -217,7 +217,7 @@ abstract class MultiOptionsField extends OptionsField
         foreach ($this->keyRules as $rule) {
             $allKeysValid = array_all(
                 array: $this->values,
-                callback: static fn(string $key): bool => $rule->validate(value: $key),
+                callback: $rule->validate(value: ?),
             );
             if (!$allKeysValid) {
                 $this->addError(errorMessage: $rule->getErrorMessage());

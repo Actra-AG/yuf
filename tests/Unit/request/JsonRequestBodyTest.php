@@ -32,7 +32,7 @@ final class JsonRequestBodyTest extends TestCase
     public function testInvalidJsonThrows(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('JSON error: Syntax error');
+        $this->expectExceptionMessageIs('JSON error: Syntax error near location 1:6');
         JsonRequestBody::fromString(json: '{"a":');
     }
 

@@ -752,6 +752,8 @@ final class AbstractSessionHandlerTest extends TestCase
     #[RunInSeparateProcess]
     public function testSessionStartsOnFirstUseOnly(): void
     {
+        // Not `Lax`, the default of PHP: so the test sees whether the handler sets it before the first use
+        ini_set(option: 'session.cookie_samesite', value: '');
         $savePath = $this->createSessionSavePath();
         $_COOKIE[AbstractSessionHandlerTest::COOKIE_NAME] = AbstractSessionHandlerTest::COOKIE_SESSION_ID;
         $httpRequest = HttpRequestFactory::create(

@@ -317,6 +317,8 @@ final class ViewTestClient
             acceptedExtension: HtmlFileExtensionEnum::HTML->value,
             viewFactory: $viewFactory,
             pathVarSeparator: $this->pathVarSeparator,
+            // The view factory of the test decides: `null` renders the content file without view
+            requiresView: false,
         );
     }
 

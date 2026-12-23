@@ -132,6 +132,33 @@ final class FormComponentTest extends TestCase
         $this->assertStringNotContainsString('link-cancel', $control->render());
     }
 
+    public function testSubmitButtonHasNoClassByDefault(): void
+    {
+        $control = new FormControl(name: 'control', submitLabel: $this->text('Save'));
+
+        $this->assertSame(
+            '<div class="form-control"><button type="submit" name="control">Save</button></div>',
+            $control->render(),
+        );
+    }
+
+    public function testSubmitCssClassesAreSetOnTheSubmitButtonOnly(): void
+    {
+        $control = new FormControl(
+            name: 'control',
+            submitLabel: $this->text('Save'),
+            cancelLink: '/back',
+            cancelLabel: $this->text('Back'),
+            submitCssClasses: ['btn', 'btn-secondary'],
+        );
+
+        $this->assertSame(
+            '<div class="form-control"><button type="submit" name="control" class="btn btn-secondary">Save</button>'
+            . '<a href="/back" class="link-cancel">Back</a></div>',
+            $control->render(),
+        );
+    }
+
     public function testInfoRendersTheClassLists(): void
     {
         $info = new FormInfo(

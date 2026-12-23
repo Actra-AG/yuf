@@ -20,6 +20,7 @@ use Override;
  */
 final class TwoPathVarsTestView extends BaseView
 {
+    #[Override]
     protected const int MAX_ALLOWED_PATH_VARS = 2;
 
     public function __construct(ViewContext $context)

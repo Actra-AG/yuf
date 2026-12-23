@@ -305,7 +305,8 @@ final readonly class HttpRequest
                 return 0;
             }
 
-            return max(0, min(1000, (int) round(num: (float) $matches[1] * 1000)));
+            // Limited before the conversion: a huge number cannot be represented as an integer
+            return (int) round(num: clamp(value: (float) $matches[1], min: 0.0, max: 1.0) * 1000);
         }
 
         return 1000;
