@@ -31,9 +31,6 @@ return new Config()
     ->setRules([
         ...$rules,
         'header_comment' => $header['rule'],
-        // Takes the placeholder of a partial function application (`trim(string: ?)`) for a ternary operator: remove
-        // this once PHP-CS-Fixer supports PHP 8.6
-        'ternary_operator_spaces' => false,
     ])
     ->setRuleCustomisationPolicy($header['policy'])
     ->setFinder(
