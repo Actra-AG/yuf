@@ -85,7 +85,18 @@ final class HttpResponseTest extends TestCase
         );
     }
 
-    public function testHtmlContentTypeIsRejectedByTheStringFactory(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function htmlExtensionProvider(): iterable
+    {
+        yield 'html' => ['html'];
+        yield 'htm' => ['htm'];
+        yield 'shtml' => ['shtml'];
+    }
+
+    #[DataProvider('htmlExtensionProvider')]
+    public function testHtmlContentTypeIsRejectedByTheStringFactory(string $extension): void
     {
         $this->expectException(LogicException::class);
         $this->expectExceptionMessageIs('Use HttpResponse::createHtmlResponse() instead');
@@ -93,10 +104,38 @@ final class HttpResponseTest extends TestCase
         HttpResponse::createResponseFromString(
             httpStatusCode: HttpStatusCodeEnum::HTTP_OK,
             contentString: '<p>Test</p>',
-            contentType: ContentType::createHtml(),
+            contentType: ContentType::createFromFileExtension(extension: $extension),
             httpRequest: HttpRequestFactory::create(),
             securityHeaderSettings: new SecurityHeaderSettings(),
         );
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function stringResponsePolicyProvider(): iterable
+    {
+        foreach (['xml', 'svg', 'xhtml', 'rss', 'atom'] as $extension) {
+            yield $extension => [$extension, "default-src 'none'; sandbox"];
+        }
+        // A policy of a script would restrict a web worker
+        foreach (['json', 'txt', 'csv', 'js', 'pdf'] as $extension) {
+            yield $extension => [$extension, null];
+        }
+    }
+
+    #[DataProvider('stringResponsePolicyProvider')]
+    public function testOnlyXmlStringsHaveAContentSecurityPolicy(string $extension, ?string $expectedPolicy): void
+    {
+        $httpResponse = HttpResponse::createResponseFromString(
+            httpStatusCode: HttpStatusCodeEnum::HTTP_OK,
+            contentString: 'x',
+            contentType: ContentType::createFromFileExtension(extension: $extension),
+            httpRequest: HttpRequestFactory::create(),
+            securityHeaderSettings: new SecurityHeaderSettings(),
+        );
+
+        $this->assertSame($expectedPolicy, $httpResponse->getHeader(key: 'Content-Security-Policy'));
     }
 
     public function testStringResponseHasTheContentType(): void
@@ -212,7 +251,7 @@ final class HttpResponseTest extends TestCase
         $this->assertSame('public, max-age=31536000, immutable', $httpResponse->getHeader(key: 'Cache-Control'));
     }
 
-    public function testFileResponseWithoutDownloadHasNoDisposition(): void
+    public function testShownFileWithoutIndividualNameHasNoDisposition(): void
     {
         $httpResponse = HttpResponse::createResponseFromFilePath(
             absolutePathToFile: $this->file,
@@ -269,10 +308,17 @@ final class HttpResponseTest extends TestCase
         }
     }
 
-    public function testHarmlessFileStaysInlineIfNoDownloadIsForced(): void
+    public function testShownFileIsSentInlineWithItsIndividualName(): void
     {
-        $this->assertNull($this->createFileResponse(fileName: 'photo.png')->getHeader(key: 'Content-Disposition'));
-        $this->assertNull($this->createFileResponse(fileName: 'note.pdf')->getHeader(key: 'Content-Disposition'));
+        foreach (['photo.png' => null, 'note.pdf' => false] as $fileName => $forceDownload) {
+            $httpResponse = $this->createFileResponse(fileName: $fileName, forceDownload: $forceDownload);
+
+            $this->assertSame(
+                'inline; filename="' . $fileName . '"; filename*=UTF-8\'\'' . $fileName,
+                $httpResponse->getHeader(key: 'Content-Disposition'),
+            );
+            $this->assertNull($httpResponse->getHeader(key: 'Content-Description'));
+        }
     }
 
     public function testFileResponseHasAContentSecurityPolicyThatForbidsEverything(): void
@@ -294,24 +340,54 @@ final class HttpResponseTest extends TestCase
     {
         yield 'quote and backslash' => [
             'a"b\\c.txt',
-            'attachment; filename="a\\"b\\\\c.txt"; filename*=UTF-8\'\'a%22b%5Cc.txt',
+            'filename="a\\"b\\\\c.txt"; filename*=UTF-8\'\'a%22b%5Cc.txt',
         ];
         yield 'control characters' => [
             "a\r\nSet-Cookie: x\x00.txt",
-            'attachment; filename="aSet-Cookie: x.txt"; filename*=UTF-8\'\'aSet-Cookie%3A%20x.txt',
+            'filename="aSet-Cookie: x.txt"; filename*=UTF-8\'\'aSet-Cookie%3A%20x.txt',
         ];
         yield 'non-ASCII' => [
             'Übersicht €.txt',
-            'attachment; filename="_bersicht _.txt"; filename*=UTF-8\'\'%C3%9Cbersicht%20%E2%82%AC.txt',
+            'filename="_bersicht _.txt"; filename*=UTF-8\'\'%C3%9Cbersicht%20%E2%82%AC.txt',
         ];
     }
 
     #[DataProvider('dispositionProvider')]
     public function testContentDispositionOfAFileNameIsEscaped(string $fileName, string $expected): void
     {
-        $httpResponse = $this->createFileResponse(fileName: $fileName, forceDownload: true);
+        $download = $this->createFileResponse(fileName: $fileName, forceDownload: true);
+        $shownFile = $this->createFileResponse(fileName: $fileName);
+        $shownString = $this->createPdfStringResponse(inlineFileName: $fileName);
 
-        $this->assertSame($expected, $httpResponse->getHeader(key: 'Content-Disposition'));
+        $this->assertSame('attachment; ' . $expected, $download->getHeader(key: 'Content-Disposition'));
+        $this->assertSame('inline; ' . $expected, $shownFile->getHeader(key: 'Content-Disposition'));
+        $this->assertSame('inline; ' . $expected, $shownString->getHeader(key: 'Content-Disposition'));
+    }
+
+    private function createPdfStringResponse(?string $inlineFileName): HttpResponse
+    {
+        return HttpResponse::createResponseFromString(
+            httpStatusCode: HttpStatusCodeEnum::HTTP_OK,
+            contentString: '%PDF-1.7',
+            contentType: ContentType::createFromFileExtension(extension: 'pdf'),
+            httpRequest: HttpRequestFactory::create(),
+            securityHeaderSettings: new SecurityHeaderSettings(),
+            inlineFileName: $inlineFileName,
+        );
+    }
+
+    public function testInlineFileNameOfAStringResponseOnlyAddsTheDisposition(): void
+    {
+        $headersWithoutName = $this->createPdfStringResponse(inlineFileName: null)->listHeaders();
+        $headersWithName = $this->createPdfStringResponse(inlineFileName: 'report.pdf')->listHeaders();
+
+        $this->assertArrayNotHasKey('Content-Disposition', $headersWithoutName);
+        $this->assertSame(
+            'inline; filename="report.pdf"; filename*=UTF-8\'\'report.pdf',
+            $headersWithName['Content-Disposition'] ?? null,
+        );
+        unset($headersWithName['Content-Disposition']);
+        $this->assertSame($headersWithoutName, $headersWithName);
     }
 
     public function testFileResponseIsNotModifiedForTheSameModificationTime(): void

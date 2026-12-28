@@ -66,6 +66,9 @@ final readonly class ContentResponseFactory
                 securityHeaderSettings: $this->securityHeaderSettings,
                 eTag: $eTag,
             );
+        if ($contentHandler->suppressCspHeader) {
+            $httpResponse->removeHeader(key: 'Content-Security-Policy');
+        }
         // Also for error status codes (429 with Retry-After); the names cannot collide with the headers of yuf
         foreach ($contentHandler->listHeaders() as $name => $value) {
             $httpResponse->setHeader(key: $name, val: $value);

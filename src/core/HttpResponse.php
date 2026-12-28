@@ -29,7 +29,7 @@ final class HttpResponse
     /** One year, independent of how long the response may be cached (max-age=0 would remove HSTS in the browser). */
     private const int HSTS_MAX_AGE = 31536000;
 
-    /** Sent with every file: no content of the file is loaded or run, the file has an opaque origin. */
+    /** Sent with every file and generated XML: nothing in it is loaded or run, the document has an opaque origin. */
     private const string FILE_CONTENT_SECURITY_POLICY = "default-src 'none'; sandbox";
 
     /** @var list<string> Extensions of files that are always downloaded */
@@ -354,9 +354,16 @@ final class HttpResponse
     }
 
     /**
+     * XML content (also SVG, XHTML, RSS, …) gets the Content-Security-Policy of files: a browser would run its scripts
+     * as part of the site. Trusted XML that needs a stylesheet leaves it out with
+     * `removeHeader(key: 'Content-Security-Policy')`, in a view with `$this->context->content->suppressCspHeader()`.
+     *
      * @param ?SecurityHeaderSettings $securityHeaderSettings The settings of the site for HSTS; `null` sends no HSTS
      *                                                       (the pages of the site set it)
      * @param ?string $eTag See `createHtmlResponse()`
+     * @param ?string $inlineFileName The name under which the browser saves the shown content, e.g. of a generated PDF
+     *                                (`Content-Disposition: inline`); `null` sends no name. Not checked: its
+     *                                extension has to match the content type and never comes from user input
      *
      * @throws LogicException for an HTML content type (use `createHtmlResponse()`)
      */
@@ -367,6 +374,7 @@ final class HttpResponse
         HttpRequest $httpRequest,
         ?SecurityHeaderSettings $securityHeaderSettings,
         ?string $eTag = null,
+        ?string $inlineFileName = null,
     ): HttpResponse {
         if ($contentType->isHtml()) {
             throw new LogicException(message: 'Use HttpResponse::createHtmlResponse() instead');
@@ -377,6 +385,12 @@ final class HttpResponse
             contentString: $contentString,
             eTag: $eTag,
         );
+        if ($inlineFileName !== null) {
+            $httpResponse->setContentDisposition(isDownload: false, fileName: $inlineFileName);
+        }
+        if ($contentType->isXml()) {
+            $httpResponse->setHeader(key: 'Content-Security-Policy', val: HttpResponse::FILE_CONTENT_SECURITY_POLICY);
+        }
         if ($securityHeaderSettings !== null) {
             $httpResponse->setTransportSecurityHeader(securityHeaderSettings: $securityHeaderSettings);
         }
@@ -389,6 +403,9 @@ final class HttpResponse
      *
      * @param ?bool $forceDownload `true`: always a download; `null`: by content type; `false`: shown. HTML, XHTML, XML,
      *                             SVG and JavaScript files (by extension and content type) are always a download
+     * @param ?string $individualFileName The name under which the browser saves the file, also if it is shown; its
+     *                                    extension decides the content type. `null`: the name of the file for a
+     *                                    download, no name for a shown file (the browser takes it from the URL)
      * @param int $maxAge Seconds the browser may use the file without asking again (`max-age`); 0: it asks every time
      * @param ?SecurityHeaderSettings $securityHeaderSettings The settings of the site for HSTS (in a view:
      *                                                       `$this->context->securityHeaderSettings`); `null` sends
@@ -452,10 +469,10 @@ final class HttpResponse
         }
         if ($forceDownload) {
             $httpResponse->setHeader(key: 'Content-Description', val: 'File Transfer');
-            $httpResponse->setHeader(
-                key: 'Content-Disposition',
-                val: HttpResponse::createAttachmentDisposition(fileName: $fileName),
-            );
+        }
+        // The name on the server is not sent with a shown file: assets do not need it, and it can be an internal one
+        if ($forceDownload || $individualFileName !== null) {
+            $httpResponse->setContentDisposition(isDownload: $forceDownload, fileName: $fileName);
         }
         $httpResponse->setContentTypeAndSecurityHeaders(contentType: $contentType);
         if ($securityHeaderSettings !== null) {
@@ -486,10 +503,11 @@ final class HttpResponse
     }
 
     /**
-     * The `Content-Disposition` value of a download (RFC 6266): `filename` is ASCII only (control characters removed,
-     * other characters replaced by "_", quotes and backslashes escaped), `filename*` has the real name (RFC 8187).
+     * `Content-Disposition` of a download (`attachment`) or shown content (`inline`), RFC 6266: `filename` is ASCII
+     * only (control characters removed, other characters replaced by "_", quotes and backslashes escaped), `filename*`
+     * has the real name (RFC 8187).
      */
-    private static function createAttachmentDisposition(string $fileName): string
+    private function setContentDisposition(bool $isDownload, string $fileName): void
     {
         $fileName = preg_replace(pattern: '/[\x00-\x1F\x7F]/', replacement: '', subject: $fileName) ?? '';
         $asciiName = preg_replace(pattern: '/[^\x20-\x7E]/u', replacement: '_', subject: $fileName)
@@ -498,13 +516,13 @@ final class HttpResponse
         if ($asciiName === '') {
             $asciiName = 'download';
         }
-        $disposition = 'attachment; filename="'
+        $disposition = ($isDownload ? 'attachment' : 'inline') . '; filename="'
             . str_replace(search: ['\\', '"'], replace: ['\\\\', '\\"'], subject: $asciiName) . '"';
         if ($fileName !== '' && mb_check_encoding(value: $fileName, encoding: 'UTF-8')) {
             $disposition .= "; filename*=UTF-8''" . rawurlencode(string: $fileName);
         }
 
-        return $disposition;
+        $this->setHeader(key: 'Content-Disposition', val: $disposition);
     }
 
     private static function createETag(string $content): string

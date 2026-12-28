@@ -389,6 +389,14 @@ public function execute(): void
   file, `false` shows it. HTML, XHTML, XML, SVG and JavaScript files (by extension and content type) are always
   downloaded, also with `forceDownload: false`. A download has `Content-Disposition: attachment` with the file name as
   ASCII `filename` and UTF-8 `filename*`.
+- A shown file has `Content-Disposition: inline` with the same names if `individualFileName:` is given, so the browser
+  saves it under this name; without it the browser takes the name from the URL. For generated content, pass
+  `inlineFileName: 'report.pdf'` to `HttpResponse::createResponseFromString()`; set the extension yourself to match the
+  content type, never from user input.
+- Generated XML (also SVG, XHTML, RSS, Atom) has the same policy as files: styles, stylesheets (XSL, CSS), images and
+  scripts in it do not work when the browser shows it. XML without user input that needs them (e.g. a sitemap with a
+  stylesheet) leaves the policy out: `$this->context->content->suppressCspHeader()` in a view,
+  `removeHeader(key: 'Content-Security-Policy')` on an `HttpResponse`.
 - `sendAndExit()` closes a started session before the content is sent, so a download does not block other requests of
   the user. Write the session before.
 

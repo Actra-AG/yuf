@@ -160,6 +160,22 @@ final class ContentResponseFactoryTest extends TestCase
             ->create(contentHandler: $contentHandler);
 
         $this->assertSame('application/xml; charset=utf-8', $httpResponse->getHeader(key: 'Content-Type'));
+        $this->assertSame(
+            "default-src 'none'; sandbox",
+            $httpResponse->getHeader(key: 'Content-Security-Policy'),
+        );
+    }
+
+    public function testSuppressedCspHeaderIsNotSentWithXml(): void
+    {
+        $contentHandler = new ContentHandler(contentType: ContentType::createXml(), cspNonce: CspNonce::create());
+        $contentHandler->setContent(contentString: '<a/>');
+        $contentHandler->suppressCspHeader();
+
+        $httpResponse = $this->createFactory(cspPolicySettings: new CspPolicySettings())
+            ->create(contentHandler: $contentHandler);
+
+        $this->assertArrayNotHasKey('Content-Security-Policy', $httpResponse->listHeaders());
     }
 
     public function testHtmlResponseHasTheContentLanguageOfTheRequest(): void

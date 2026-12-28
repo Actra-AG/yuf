@@ -140,9 +140,29 @@ final readonly class ContentType
         );
     }
 
+    /**
+     * By MIME type, so also for the other file extensions of HTML (`htm`, `shtml`).
+     */
     public function isHtml(): bool
     {
-        return ($this->type === ContentType::HTML);
+        return $this->getEssence() === MimeType::HTML;
+    }
+
+    /**
+     * Whether a browser parses the content as XML: XML and every format based on it (SVG, XHTML, RSS, Atom, …). It
+     * runs the scripts of such a document.
+     */
+    public function isXml(): bool
+    {
+        $essence = $this->getEssence();
+
+        return str_ends_with(haystack: $essence, needle: '/xml') || str_ends_with(haystack: $essence, needle: '+xml');
+    }
+
+    /** The MIME type in lower case, without parameters */
+    private function getEssence(): string
+    {
+        return mb_strtolower(string: trim(string: explode(separator: ';', string: $this->mimeType->value)[0]));
     }
 
     public function isJson(): bool

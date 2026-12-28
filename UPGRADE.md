@@ -6,6 +6,33 @@ Changes of yuf, newest first. ⚠️ marks breaking changes: read them before `c
 [v4](docs/upgrade/v4.md), [v3](docs/upgrade/v3.md), [v2](docs/upgrade/v2.md), [v1](docs/upgrade/v1.md),
 [v0](docs/upgrade/v0.md).
 
+## v13.1.0 (2026-12-28)
+
+### ⚠️ Generated XML has a Content-Security-Policy
+
+Views and `HttpResponse::createResponseFromString()` send XML (also SVG, XHTML, RSS, Atom) with
+`Content-Security-Policy: default-src 'none'; sandbox`, like files. Styles, stylesheets (XSL, CSS), images and scripts
+in it no longer work when the browser shows it. A browser that has the XML in its cache (ETag) applies the policy when
+the data version changes.
+
+- Only for XML without user input that needs them (e.g. a sitemap with a stylesheet): call
+  `$this->context->content->suppressCspHeader()` in the view, or `removeHeader(key: 'Content-Security-Policy')` on the
+  `HttpResponse`.
+
+### ⚠️ `ContentType::isHtml()` goes by MIME type
+
+It is also `true` for `htm` and `shtml`, so `HttpResponse::createResponseFromString()` throws a `LogicException` for
+them, as for `html`: use `HttpResponse::createHtmlResponse()`.
+
+### Other changes
+
+- New `ContentType::isXml()`: XML and the formats based on it.
+- A shown file (`HttpResponse::createResponseFromFilePath()`, `FileHandler`) with `individualFileName:` now has
+  `Content-Disposition: inline` with this name, so the browser saves it under it. Before, only downloads had the name.
+  A browser that has the file in its cache may use the old name until the file changes.
+- `HttpResponse::createResponseFromString()` takes `inlineFileName:`, the name under which the browser saves shown
+  content: pass it for generated PDFs (`docs/views.md`).
+
 ## v13.0.0 (2026-12-23)
 
 ### ⚠️ PHP 8.6

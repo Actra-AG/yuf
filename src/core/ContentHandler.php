@@ -269,6 +269,10 @@ final class ContentHandler
         $this->eTag = $eTag;
     }
 
+    /**
+     * Sends the page without the policy of the site, or XML without the policy of files (e.g. a sitemap with a
+     * stylesheet). Only for content without user input.
+     */
     public function suppressCspHeader(): void
     {
         $this->suppressCspHeader = true;

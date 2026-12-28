@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace actra\yuf\tests\Unit\core;
 
 use actra\yuf\core\ContentType;
+use actra\yuf\core\MimeType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -51,6 +52,42 @@ final class ContentTypeTest extends TestCase
         $this->assertTrue($contentType->isHtml());
         $this->assertSame('text/html; charset=utf-8', $contentType->getHttpHeaderString());
         $this->assertNull($contentType->languageCode);
+    }
+
+    /**
+     * @return iterable<string, array{ContentType, bool, bool}>
+     */
+    public static function documentTypeProvider(): iterable
+    {
+        foreach (['html', 'htm', 'shtml', 'HTM'] as $extension) {
+            yield $extension => [ContentType::createFromFileExtension(extension: $extension), true, false];
+        }
+        foreach (['xml', 'svg', 'svgz', 'xhtml', 'rss', 'atom', 'rdf', 'xsl'] as $extension) {
+            yield $extension => [ContentType::createFromFileExtension(extension: $extension), false, true];
+        }
+        foreach (['json', 'txt', 'csv', 'js', 'pdf', 'png', 'docx'] as $extension) {
+            yield $extension => [ContentType::createFromFileExtension(extension: $extension), false, false];
+        }
+        yield 'own HTML type' => [ContentTypeTest::createOwnType(mimeType: 'Text/HTML; charset=utf-8'), true, false];
+        yield 'own XML type' => [ContentTypeTest::createOwnType(mimeType: 'text/XML ;charset=utf-8'), false, true];
+    }
+
+    private static function createOwnType(string $mimeType): ContentType
+    {
+        return new ContentType(
+            type: 'own',
+            mimeType: new MimeType(value: $mimeType),
+            forceDownloadByDefault: false,
+            charset: null,
+            languageCode: null,
+        );
+    }
+
+    #[DataProvider('documentTypeProvider')]
+    public function testHtmlAndXmlAreRecognizedByTheMimeType(ContentType $contentType, bool $isHtml, bool $isXml): void
+    {
+        $this->assertSame($isHtml, $contentType->isHtml());
+        $this->assertSame($isXml, $contentType->isXml());
     }
 
     public function testHtmlKeepsTheGivenLanguage(): void
